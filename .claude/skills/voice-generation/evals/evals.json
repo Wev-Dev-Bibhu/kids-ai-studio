@@ -1,0 +1,11 @@
+{
+  "skill": "voice-generation",
+  "description": "Methodology for generating English and Hindi narration with a local TTS (Piper et al.) — voice selection, per-scene generation, EN/HI parity, and Hindi pronunciation sanity — producing the audio assets. Use when a storyboard needs narration, when Hindi pronunciation is off, or when one language track is missing.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke voice-generation"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke voice-generation (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

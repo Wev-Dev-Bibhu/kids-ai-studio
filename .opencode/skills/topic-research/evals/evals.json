@@ -1,0 +1,11 @@
+{
+  "skill": "topic-research",
+  "description": "Methodology for generating and ranking age-appropriate topic ideas for a kids' channel — curriculum value, variety, originality against existing channels, and pillar fit — producing a ranked topic.json. Use when starting a new video, when the content pipeline needs candidate topics, when refreshing a pillar that has gone stale, or when asked to avoid copying other channels.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke topic-research"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke topic-research (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

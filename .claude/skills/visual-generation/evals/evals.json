@@ -1,0 +1,11 @@
+{
+  "skill": "visual-generation",
+  "description": "Methodology for generating child-appropriate scene images from a storyboard using ComfyUI — prompt construction, seed/reference control for character consistency, and safe imagery — producing the image assets. Use when a scene needs imagery, when a character must match its reference, or when an image is off-model or inappropriate for ages 2-6.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke visual-generation"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke visual-generation (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

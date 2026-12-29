@@ -1,0 +1,11 @@
+{
+  "skill": "quality-review",
+  "description": "Adversarial quality battery for a rendered kids' video — child-safety, bilingual QA, AV/subtitle verification, licensing, and metadata policy — producing qa-report.json and the approval package. Use when it is the gate before the human approval step — when asked to check whether a video is release-ready, when a render is suspected of desync, clipping, or a policy problem, or when deciding READY vs BLOCKED.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke quality-review"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke quality-review (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

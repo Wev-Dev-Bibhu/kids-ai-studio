@@ -1,0 +1,11 @@
+{
+  "skill": "hindi-adaptation",
+  "description": "Methodology for transcreating an English kids' script into natural Hindi — children's register, rhyme and rhythm, correct gendered forms, clean Devanagari — rather than word-for-word translation, producing script-hi.json. Use when an English master script needs a Hindi version, when the Hindi reads as literal or wrong-register, or when Hindi rhyme/rhythm has broken.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke hindi-adaptation"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke hindi-adaptation (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

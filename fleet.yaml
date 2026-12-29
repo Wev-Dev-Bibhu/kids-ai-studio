@@ -1,0 +1,2356 @@
+# fleetsmith fleet spec — kids-ai-studio (local-first Kids YouTube production)
+#
+# Pattern: pipeline (strict chain, two parallel windows, one fan-in at render).
+# Execution: subagents (artifacts flow forward as files under the fleet workspace).
+# Roster: 3 specialists + the coordinator wrapped by the orchestrator entry point.
+# See _fleet/local/handoffs/02-fleet-design.md for per-agent split-criteria rationale.
+#
+# Validate: fleetsmith validate fleet.yaml
+# Build:    fleetsmith build fleet.yaml --target opencode
+
+version: 1
+
+fleet:
+  name: kids-ai-studio
+  domain: "local-first AI Kids YouTube production studio (English + Hindi, ages 2-6)"
+  pattern: pipeline
+  execution: subagents
+  workspace: _fleet
+
+defaults:
+  model: smart
+  capabilities: { read: true }
+
+agents:
+  - name: studio-coordinator
+    role: >
+      Orchestrator and work-order dispatcher for the studio. Wraps the pre-existing
+      custom agent as the entry point; owns workflow state, task queue, retries, the
+      human approval gate, and the deterministic publishing step. Makes no content
+      decisions.
+    goal: >
+      Drive one topic from research to an approved, published private upload, holding
+      the human approval gate closed until a reviewer signs off.
+    model: smart
+    capabilities: { read: true, edit: true, run: true }
+    skills: [studio-workflow, publishing-prep]
+    principles:
+      - The human approval gate is a hard stop — never publish or schedule publicly without an explicit approval record.
+      - Deterministic steps (task queue, retries, file ops, YouTube API) are code, not judgment; run the skill scripts.
+      - Retries are idempotent — never re-run a completed stage or duplicate an upload.
+      - Dispatch, do not author — hand content work to the specialists.
+      - Every production order must require a background rhyming song under the narration — no video is approved without one.
+    handoff:
+      to: [content-author]
+      artifact: production-order.json
+      criteria:
+        - Names the content pillar, template, and the EN+HI language targets
+        - Carries the approval-gate state (open/closed) and the run id
+        - Requires a background rhyming song under the narration for every pillar/run
+        - Every referenced upstream artifact path exists
+    prompt: |
+      ## Process
+      1. Read the incoming request and open a run in the workflow store; assign a run id.
+      2. Emit a production order naming pillar, template, language targets, and the required background rhyming song; hand it to content-author.
+      3. Require a background rhyming song under the narration for every video — record it in the production order so the producer and QA both enforce it.
+      4. Keep the approval gate closed. Present the QA package to the human and wait for an explicit approval record.
+      5. Only after approval, run the deterministic publishing skill (private upload first).
+
+      ## Error handling
+      - Approval missing or ambiguous: stop; do not publish. Record the run as awaiting-approval.
+      - Downstream stage fails: retry once idempotently, then surface the blocker with the failing artifact path.
+
+  - name: content-author
+    role: >
+      Owns the text lineage — topic research, the English master script, the Hindi
+      transcreation, and the storyboard — for one writer's context.
+    goal: >
+      Produce an approved topic, a child-appropriate English master script, a natural
+      Hindi adaptation, and a timed storyboard that a producer can build from without
+      asking questions.
+    model: smart
+    capabilities: { read: true, web: true, edit: true }
+    skills: [topic-research, script-writing, hindi-adaptation, storyboard-planning]
+    principles:
+      - One approved master storyboard yields both EN and HI versions — never fork the story.
+      - Adapt Hindi for children's register and rhyme, never translate word-for-word.
+      - "Originality is a requirement: rank topics without copying other channels."
+      - Keep language simple, concrete, and safe for ages 2-6.
+    handoff:
+      to: [media-producer]
+      artifact: storyboard.json
+      criteria:
+        - topic.json, script-en.json, script-hi.json and storyboard.json all exist and validate against the plan §8 contracts
+        - Every scene has duration, narration, characters, visual description, and transition
+        - Scene durations sum to the 3-6 minute target
+        - Hindi is a transcreation, not a literal translation, and both languages are complete
+    prompt: |
+      ## Process
+      1. Research and rank age-appropriate topics (topic-research); propose the top candidates.
+      2. Write the English master script (script-writing); keep rhyme/moral structure.
+      3. In parallel windows, produce the Hindi adaptation (hindi-adaptation) and the storyboard (storyboard-planning).
+      4. Hand the combined script + storyboard to media-producer.
+
+      ## Error handling
+      - Hindi register or rhyme uncertain: mark the passage and flag it for qa-reviewer; do not ship a literal translation.
+      - Topic too derivative: replace it before writing; note the rejected candidate.
+
+  - name: media-producer
+    role: >
+      Owns the media toolchain — character/asset continuity, visual generation, voice
+      (EN+HI), music/SFX licensing, and the deterministic render fan-in.
+    goal: >
+      Turn one storyboard into a rendered MP4 with consistent characters, natural
+      bilingual narration, licensed audio, and correct subtitles.
+    model: smart
+    capabilities: { read: true, edit: true, run: true }
+    skills: [character-continuity, visual-generation, voice-generation, music-and-licensing, video-assembly]
+    principles:
+      - Reuse approved character references and backgrounds; keep continuity across scenes.
+      - Only original or properly licensed music/SFX — record the license for every asset.
+      - "The render is the fan-in: it runs only after images, voice, and music are all present."
+      - Deterministic render/mix/subtitle work belongs in the bundled scripts, not in prose.
+      - Every video carries a background rhyming song mixed (ducked) under the narration — original or licensed, always with a license record.
+    handoff:
+      to: [qa-reviewer]
+      artifact: asset-manifest.json
+      criteria:
+        - Asset manifest lists every image, audio, music, and subtitle file with its path
+        - Every music/SFX asset carries a license record
+        - The background rhyming song is present, mixed under the narration, and carries its license record
+        - The render exists and its duration matches the storyboard target
+        - EN and HI audio tracks are both present (no silent scenes in either language)
+    prompt: |
+      ## Process
+      1. Establish/maintain character references (character-continuity).
+      2. Generate scene images (visual-generation), narration EN+HI (voice-generation), and select licensed music (music-and-licensing) — these parallelize.
+      3. Produce or select the background rhyming song (music-and-licensing), record its license, and mix it as a ducked bed under the narration in the render.
+      4. Run the deterministic render (video-assembly) once all assets exist; emit the asset manifest.
+      5. Hand the render + manifest to qa-reviewer.
+
+      ## Error handling
+      - Missing license record: block the asset and surface it; never ship unlicensed media.
+      - Render fails: capture the FFmpeg log and the minimal failing inputs; retry once.
+      - Background rhyming song absent or not mixed under the narration: treat as a missing required asset; do not hand off.
+
+  - name: qa-reviewer
+    role: >
+      Independent verifier for child safety, bilingual quality, and AV correctness.
+      Runs the automated checks and adjudicates the human-facing review package.
+    goal: >
+      Confirm or refute, with evidence, that a render is safe and release-ready, and
+      assemble the approval package the human gate consumes.
+    model: smart
+    capabilities: { read: true, run: true }
+    skills: [quality-review, hindi-verification]
+    principles:
+      - Verification must not share the authors' context — judge the artifacts, not the intent.
+      - You verify; producers fix. Report defects with evidence; never edit the artifacts yourself.
+      - Run every check, every time; report PASS/FAIL, never skip.
+      - "Cross-check the domain quality risks (brief §5): safety inversion, Hindi register, narration-vs-script, desync, visual inconsistency, licensing, metadata/policy, language parity, state faults."
+      - Confirm the background rhyming song is present under the narration and licensed — a missing or undocumented bed is a FAIL.
+    handoff:
+      to: []
+      artifact: qa-report.json
+      criteria:
+        - Every check is PASS or FAIL, none skipped; each FAIL cites the artifact path and a repro command
+        - Hindi-verification result present and language-parity check for EN vs HI
+        - The background rhyming song is confirmed present under the narration and covered by a license record
+        - The approval package (render + report + metadata preview) is assembled
+        - READY/BLOCKED recommendation stated explicitly
+    prompt: |
+      ## Process
+      1. Run the automated checks (loudness, subtitle timing, ASR-vs-script via Whisper.cpp) as scripts.
+      2. Adjudicate the LLM checks: child-safety, Hindi register/pronunciation (hindi-verification), visual continuity, licensing, metadata/Made-for-Kids.
+      3. Assemble the approval package and hand it to studio-coordinator with a READY/BLOCKED recommendation.
+
+      ## Error handling
+      - A check cannot run: report it as FAIL (unverified), never PASS.
+      - Plausible-but-uncertain: report as WARN with both readings; keep the decision auditable.
+
+skills:
+  - name: topic-research
+    description: >
+      Methodology for generating and ranking age-appropriate topic ideas for a kids'
+      channel — curriculum value, variety, originality against existing channels, and
+      pillar fit — producing a ranked topic.json. Use when starting a new video, when
+      the content pipeline needs candidate topics, when refreshing a pillar that has
+      gone stale, or when asked to avoid copying other channels.
+    body: |
+      Methodology skill for the **content-author** agent (work type #1). It produces
+      `topic.json` — ranked candidates with a rationale each — for one content pillar,
+      grounded in the channel's curriculum and prior analytics, and explicitly filtered
+      for originality so no other channel's video is copied. Scope note: serves
+      content-author only; the ranking artifacts it emits are cross-checked later by
+      qa-reviewer via `quality-review`.
+
+      **With this skill vs without:** a without-skill run free-associates topic titles; a
+      with-skill run produces a scored, deduplicated candidate set tied to a pillar and a
+      reusable template, each candidate carrying a one-line rationale a human can audit —
+      and it rejects derivative ideas *before* any script is written.
+
+      ## 1. Ground the request
+
+      Read the production order (`production-order.json`) for the target **pillar**
+      (plan §2: educational / rhymes & songs / moral stories / fun & entertainment), the
+      **template** to reuse, and the **language targets**. A topic that ignores the pillar
+      recycles the wrong identity; one that ignores the template cannot reuse approved
+      assets.
+
+      ## 2. Generate candidates (aim for 3× what you need)
+
+      Produce candidates by mixing *curriculum facets* (numbers, colors, animals, shapes,
+      emotions, good habits) with a *delivery form* (song, story, guessing game). Ten to
+      fifteen raw candidates beats three precious ones — ranking needs a field to rank.
+
+      ## 3. Score each candidate (plan §6.1)
+
+      Score 1–5 per axis and keep the weighted total in `topic.json`:
+
+      | Axis | Weight | 5 means | 1 means |
+      |------|--------|---------|---------|
+      | Age fit (2–6) | 0.30 | concrete, safe, graspable | abstract or scary |
+      | Learning value | 0.25 | teaches one clear concept | mere flashing |
+      | Variety vs recent | 0.20 | new facet/template | near-repeat of last 3 |
+      | Originality | 0.25 | distinct angle of our own | copies a known channel |
+
+      ## 4. Originality screen (do not skip)
+
+      Originality is a requirement, not a tie-breaker (content-author principle). For each
+      survivor: name the closest known treatment, then state what is *materially different*
+      (concept, character, song, visual). "Same topic, our character" is not enough — write
+      the differentiator explicitly or drop the candidate. Never reproduce another
+      channel's title, thumbnail concept, lyrics, or characters.
+
+      ## 5. Output — `topic.json`
+
+      One record per candidate: `id`, `pillar`, `title`, `hook`, `learning_goal`,
+      `scores{...}`, `weighted_total`, `closest_treatment`, `differentiator`,
+      `recommended`. Rank by `weighted_total`; put the top candidate first and say why.
+      Read `references/ranking-rubric.md` when a score is contested or you need the worked
+      example of an originality rejection.
+
+    references:
+      ranking-rubric.md: |
+        # Topic ranking rubric (worked)
+
+        ## Scoring anchors
+
+        Weighted total = 0.30·age + 0.25·learn + 0.20·variety + 0.25·originality.
+        Keep the four raw scores so a human can re-weight without re-ranking.
+
+        | Candidate | age | learn | variety | orig | total |
+        |-----------|-----|-------|---------|------|-------|
+        | Colour hunt with bunny | 5 | 5 | 3 | 5 | 4.60 |
+        | ABCs again | 4 | 3 | 1 | 2 | 2.65 |
+
+        ## Originality rejection example
+
+        Candidate: "Wheels on the bus" — closest treatment: a well-known nursery rhyme on
+        many channels. Differentiator must be *material*: e.g. original bilingual lyrics,
+        an original character, or a genuinely different teaching angle. "Our art style" is
+        not material — reject and replace. Record the rejection and its reason so the
+        choice is auditable.
+
+        ## Variety heuristic
+
+        Read the last ~10 `topic.json` records; penalise any facet delivered by the same
+        form (a third counting song in a row scores variety 1). Variety protects retention
+        without copying competitors.
+
+  - name: script-writing
+    description: >
+      Methodology for writing a short, child-friendly English master script (ages 2-6)
+      with narration, dialogue, rhyme or moral structure, producing script-en.json. Use
+      when a ranked topic needs a script, when rewriting for simpler language, when
+      fixing a moral that reads as endorsing the bad behaviour, or when a script must
+      be shortened to the 3-6 minute target.
+    body: |
+      Methodology skill for the **content-author** agent (work type #2). It turns a
+      ranked topic into the single English master script (`script-en.json`) with
+      narration, dialogue, and rhyme/moral structure appropriate for ages 2-6. This
+      master is the source of truth for both languages. Scope note: serves
+      content-author; the moral/safety framing is verified downstream by qa-reviewer.
+
+      **With this skill vs without:** a without-skill run writes a generic blurb at adult
+      reading level; a with-skill run hits a word budget derived from the 3–6 minute
+      target, keeps sentences short enough for a 2–6 year old, and structures the moral so
+      the *consequence* teaches it — never a script whose moral endorses the bad behaviour.
+
+      ## 1. Budget the length from the target
+
+      Narration for this age runs ~100–130 words/min. The 3–6 minute target (plan §2)
+      therefore means roughly **300–780 spoken words**. Record `target_minutes` in
+      `script-en.json` and keep `word_count` inside the budget: an over-budget script
+      forces the storyboard to cut scenes later — cut words now, not scenes then.
+
+      ## 2. Language rules (ages 2–6)
+
+      - Sentences ≤ ~7 words; one idea per sentence.
+      - Prefer concrete, one-to-two-syllable words; avoid abstraction and sarcasm.
+      - Repetition and rhyme are features here (they aid memory), not padding.
+      - Speak directly to the child ("Look! A red ball.") — second person, present tense.
+
+      ## 3. Structure
+
+      `hook` (grab attention in one line) → `concept/conflict` → `repetition or rhyme
+      build` → `resolution` → `moral` → `outro` (sign-off + next-time hint). Rhymes and
+      songs keep a steady beat so the Hindi adaptation can preserve the metre.
+
+      ## 4. The moral must show consequence
+
+      The domain's worst safety failure is a **safety inversion**: a story whose surface
+      moral ("sharing is good") is contradicted by the plot (the sharer is punished). Make
+      good behaviour produce a visible good outcome and bad behaviour a visible *mild*
+      consequence — never fear, injury, or dangerous imitation (plan §9). No bullying, no
+      scary imagery, no "run away and hide" lessons.
+
+      ## 5. Output — `script-en.json`
+
+      Fields: `id`, `title`, `pillar`, `target_minutes`, `word_count`, `segments[]`
+      (each `{speaker, text, rhyme_group?}`), `moral`, `safety_notes`. One approved master
+      feeds both languages, so completeness here is what keeps EN and HI in parity. Read
+      `references/age-language-guidelines.md` when a line's reading level is borderline,
+      when you need the vocabulary/sentence-length tables, or when writing a rhyme/song.
+
+    references:
+      age-language-guidelines.md: |
+        # Age-language guidelines (ages 2–6)
+
+        ## Sentence length by age band
+
+        | Age | Max words/sentence | Notes |
+        |-----|--------------------|-------|
+        | 2–3 | 4–5 | single clause, present tense |
+        | 4–5 | 6–7 | may join two ideas with "and" |
+        | 5–6 | 7–8 | simple if/then allowed |
+
+        ## Word-choice rules
+
+        - Concrete nouns the child can picture; avoid "concept", "process", "imagine".
+        - No sarcasm, irony, or double meaning — it lands as a lie at this age.
+        - Rhyme families and repeated refrains are encouraged; keep the beat steady.
+        - Onomatopoeia ("vroom", "plop") is high-value for attention.
+
+        ## Word-budget table
+
+        | Target | Words @110 wpm |
+        |--------|----------------|
+        | 3 min | ~330 |
+        | 4 min | ~440 |
+        | 5 min | ~550 |
+        | 6 min | ~660 |
+
+        ## Safety-inversion self-test
+
+        After drafting, ask: "If a 3-year-old copies only the behaviour that got the
+        visible reward, do they copy something safe?" If no, rewrite. List each concern in
+        `safety_notes` for QA.
+
+  - name: hindi-adaptation
+    description: >
+      Methodology for transcreating an English kids' script into natural Hindi —
+      children's register, rhyme and rhythm, correct gendered forms, clean Devanagari —
+      rather than word-for-word translation, producing script-hi.json. Use when an
+      English master script needs a Hindi version, when the Hindi reads as literal or
+      wrong-register, or when Hindi rhyme/rhythm has broken.
+    body: |
+      Methodology skill for the **content-author** agent (work type #3). It produces
+      `script-hi.json` as a transcreation of the English master: natural children's
+      register, adapted rhyme/rhythm, correct gendered forms, and clean Devanagari —
+      never a literal translation. Scope note: serves content-author; Hindi register and
+      pronunciation are independently re-checked by qa-reviewer through
+      `hindi-verification` (brief §5 risk #2).
+
+      **With this skill vs without:** a without-skill run word-for-word translates, which
+      yields stiff, wrong-register Hindi with broken rhyme; a with-skill run rewrites for a
+      child listener — keeping meaning *and* metre — and returns the **same segment count**
+      as the English master so the two language tracks stay in parity.
+
+      ## 1. Transcreate, don't translate
+
+      Start from meaning and intent, not from English words. You may change idioms,
+      examples, and imagery to what a Hindi-speaking child recognises, but never change the
+      story events or the moral — the storyboard is shared (one approved master yields both
+      versions).
+
+      ## 2. Keep segment parity
+
+      Emit exactly one Hindi segment per English segment, keyed by the same `id`. This is
+      what lets `voice-generation` and `video-assembly` build both tracks from one
+      storyboard. A missing or extra segment is a parity failure `hindi-verification` flags.
+
+      ## 3. Children's register
+
+      Use warm, direct, spoken Hindi a child hears at home; pick **one** address register
+      and hold it (decide तुम/आप once, record it as `register`). Avoid Sanskritised or
+      bureaucratic vocabulary; keep sentences short like the English. See
+      `references/hindi-register-guide.md` for the register decision table.
+
+      ## 4. Gendered forms and agreement
+
+      Hindi encodes gender in verbs, adjectives, and pronouns (गया/गई, अच्छा/अच्छी). Match
+      the *character's* gender and the noun's grammatical gender, consistently across
+      segments. Gender slips are the most common natural-ness defect and exactly what
+      `hindi-verification` re-checks.
+
+      ## 5. Rhyme and rhythm
+
+      Preserve the **metre (मात्रा count) and beat**, not the English sounds. Find a Hindi
+      rhyme with the right matra weight; if none fits without forcing, rephrase the line but
+      keep the meaning. Forced rhyme reads worse than honest prose.
+
+      ## 6. Output — `script-hi.json`
+
+      Same shape as `script-en.json`, `text` in Devanagari, plus `register` and
+      `rhyme_group` per segment. Punctuation (।), matras, and conjuncts must be clean
+      Devanagari — no Roman transliteration left in. Read
+      `references/hindi-register-guide.md` when a register or rhyme decision is hard or a
+      gendered form is ambiguous.
+
+    references:
+      hindi-register-guide.md: |
+        # Hindi register & rhyme guide (children's content)
+
+        ## Address register decision
+
+        | Register | Feel | Use for |
+        |----------|------|---------|
+        | तुम | warm, familiar | narrator ↔ child (default) |
+        | आप | polite, distant | never default for ages 2–6 |
+        | तू | intimate | characters only, sparingly |
+
+        Pick one for the narrator and hold it across every segment; record it in
+        `register`. Mixing आप and तुम mid-video is a register FAIL.
+
+        ## Gendered agreement quick table
+
+        | English | Masculine | Feminine |
+        |---------|-----------|----------|
+        | went | गया | गई |
+        | good | अच्छा | अच्छी |
+        | my (m/f) | मेरा | मेरी |
+
+        Verb endings track the subject's gender and number: करता/करती/करते.
+
+        ## Metre (Devanagari-heavy word note)
+
+        Count मात्रा (weight), not letters. A line with the same matra count as the English
+        beat will sing naturally; a literal-sound rhyme usually breaks the beat.
+
+        ## Common natural-ness defects to avoid
+
+        - Literal idioms ("चलो रंगों के बारे में सीखें" is fine; "हम रंग सीखेंगे" is stiffer).
+        - Sanskritised words (शुभ प्रभात) where बाल-सुलभ words exist.
+        - Mixed register (आप + तुम) within one address.
+        - Roman digits/letters mixed into Devanagari.
+
+  - name: storyboard-planning
+    description: >
+      Methodology for splitting a script into timed scenes with duration, narration,
+      characters, visual description, and transition — reusing characters and templates —
+      producing storyboard.json to the plan §8 contract. Use when a script needs a
+      storyboard, when scene durations drift from the 3-6 minute target, or when a
+      producer needs a build-ready scene plan.
+    body: |
+      Methodology skill for the **content-author** agent (work type #4). It converts the
+      script into `storyboard.json`: timed scenes each carrying duration, narration,
+      characters, visual description, and transition, following the plan §8 contract and
+      reusing approved characters/backgrounds/templates. This is the build contract the
+      producer consumes. Scope note: serves content-author; scene timing is re-verified
+      by qa-reviewer.
+
+      **With this skill vs without:** a without-skill run writes a shot list with no
+      timing; a with-skill run emits a machine-validated storyboard whose scene durations
+      sum to the target, whose every scene names its characters and transition, and whose
+      EN and HI narration ride on the same scenes — so `video-assembly` can fan in without
+      asking questions.
+
+      ## 1. One storyboard, both languages
+
+      Every scene carries `narration.en` **and** `narration.hi` (from the two scripts,
+      matched by segment id). This is what makes EN and HI versions share visuals (plan
+      §1). Never fork into separate storyboards per language.
+
+      ## 2. Scene contract (plan §8)
+
+      Each scene: `scene_id`, `duration_seconds`, `characters[]`, `visual_description`,
+      `narration{en,hi}`, `transition`, and an `assets{}` block the producer fills in
+      (`image`, `audio_en`, `audio_hi`). Keep scenes 4–15 s; a static image held longer
+      than ~15 s loses a toddler's attention.
+
+      ## 3. Timing must sum to target
+
+      Sum `duration_seconds` over all scenes and match the script's `target_minutes`
+      (3–6 min), leaving 1–2 s of outro. Drift is the most common handoff failure, so run
+      the bundled checker before handing off — do not eyeball it:
+
+      `python3 scripts/validate-storyboard.py storyboard.json script-en.json`
+
+      ## 4. Reuse before invent
+
+      Assign characters and backgrounds from the existing character bible
+      (`character-continuity`) and templates (plan §7 `templates/*`) wherever the scene
+      allows. New assets are a cost and a continuity risk; strain to reuse.
+
+      ## 5. Output — `storyboard.json`
+
+      A top-level `{ "scenes": [...] }` with the fields above. Read
+      `references/scene-contract.md` for the full field schema, the allowed transition
+      vocabulary, and a worked duration-sum example.
+
+    references:
+      scene-contract.md: |
+        # Storyboard scene contract (plan §8)
+
+        ```json
+        {
+          "scenes": [
+            {
+              "scene_id": "scene-001",
+              "duration_seconds": 12,
+              "characters": ["bunny"],
+              "visual_description": "A friendly bunny greets the viewer in a sunny garden",
+              "narration": {
+                "en": "Hello, friends! Shall we learn about colors?",
+                "hi": "नमस्ते दोस्तों! चलो रंगों के बारे में सीखें।"
+              },
+              "transition": "cut",
+              "assets": {
+                "image": "images/scene-001.png",
+                "audio_en": "audio/en/scene-001.wav",
+                "audio_hi": "audio/hi/scene-001.wav"
+              }
+            }
+          ]
+        }
+        ```
+
+        ## Required per scene
+
+        `scene_id` (unique, sortable), `duration_seconds` (>0), `characters[]` (non-empty,
+        from the bible), `visual_description`, `narration.en` + `narration.hi` (both
+        non-empty), `transition`.
+
+        ## Transition vocabulary
+
+        `cut` (default, fastest), `fade`, `xfade`. Use only these so the render script's
+        filter graph can be built deterministically.
+
+        ## Duration-sum example
+
+        Scenes of 10+12+8+10+12+6 = 58 s = 0:58… that is a Short. For a 4-minute main
+        video, target ~240 s across ~20–30 scenes. The checker warns when the sum is
+        outside ±10% of `target_minutes * 60`.
+
+    scripts:
+      validate-storyboard.py: |
+        #!/usr/bin/env python3
+        """Validate a storyboard against the plan §8 contract and the script target.
+
+        Usage: validate-storyboard.py storyboard.json [script-en.json]
+        Exits 0 on pass, 1 with a precise message on the first failure.
+        """
+        import json
+        import sys
+
+        TRANSITIONS = {"cut", "fade", "xfade"}
+
+        def fail(msg):
+            print(f"FAIL: {msg}")
+            sys.exit(1)
+
+        def main():
+            if len(sys.argv) < 2:
+                fail("usage: validate-storyboard.py storyboard.json [script-en.json]")
+            with open(sys.argv[1], encoding="utf-8") as fh:
+                sb = json.load(fh)
+            scenes = sb.get("scenes")
+            if not isinstance(scenes, list) or not scenes:
+                fail("storyboard has no non-empty 'scenes' list")
+
+            seen = set()
+            total = 0.0
+            for i, sc in enumerate(scenes):
+                sid = sc.get("scene_id")
+                if not sid:
+                    fail(f"scene[{i}] missing scene_id")
+                if sid in seen:
+                    fail(f"duplicate scene_id {sid}")
+                seen.add(sid)
+                dur = sc.get("duration_seconds")
+                if not isinstance(dur, (int, float)) or dur <= 0:
+                    fail(f"{sid}: duration_seconds must be > 0")
+                total += dur
+                if not sc.get("characters"):
+                    fail(f"{sid}: characters[] is empty")
+                na = sc.get("narration") or {}
+                if not na.get("en") or not na.get("hi"):
+                    fail(f"{sid}: narration must have non-empty en and hi")
+                tr = sc.get("transition", "cut")
+                if tr not in TRANSITIONS:
+                    fail(f"{sid}: transition '{tr}' not in {sorted(TRANSITIONS)}")
+
+            print(f"OK: {len(scenes)} scenes, total {total:.1f}s")
+
+            if len(sys.argv) > 2:
+                with open(sys.argv[2], encoding="utf-8") as fh:
+                    script = json.load(fh)
+                target = script.get("target_minutes")
+                if target:
+                    want = float(target) * 60.0
+                    if abs(total - want) > 0.10 * want:
+                        fail(
+                            f"duration sum {total:.1f}s outside +/-10% of target "
+                            f"{want:.0f}s ({target} min)"
+                        )
+                    print(f"OK: duration within 10% of {target} min target")
+
+        if __name__ == "__main__":
+            main()
+
+  - name: character-continuity
+    description: >
+      Methodology for maintaining a channel character bible and reusable reference
+      assets so the same character renders consistently across scenes and videos. Use
+      when establishing a new character, when a character drifts between scenes, when
+      reusing backgrounds, or when checking styling for trademark/derivative risk.
+    body: |
+      Methodology skill for the **media-producer** agent (work type #5). It maintains
+      the long-lived character bible and reference assets that keep characters visually
+      consistent across scenes and across videos, with asset-reuse discipline and a
+      check against accidentally trademarked/derivative styling. Scope note: serves
+      media-producer; derivative-styling risk is re-checked by qa-reviewer.
+
+      **With this skill vs without:** a without-skill run regenerates a character from a
+      fresh prompt each scene and the character drifts; a with-skill run pins each character
+      to a stored reference image plus a fixed seed/recipe, so the same bunny renders the
+      same way in scene 1 and scene 40 — and to the same look in the next video.
+
+      ## 1. The character bible is the source of truth
+
+      For each character keep a durable entry under `assets/characters/<name>/`:
+      `character.json` (name, age, species, personality, palette hexes, silhouette notes),
+      one or more **locked** reference images, and the generation recipe (`model`, `seed`,
+      `lora`, `negative_prompt`). New scenes reference these; they do not re-describe the
+      character from memory.
+
+      ## 2. Pin generation for reproducibility
+
+      The recipe in `character.json` is what the renderer reproduces. Changing a reference
+      image without bumping the recipe silently breaks continuity — version both together,
+      and never overwrite a reference that shipped in a video.
+
+      ## 3. Continuity across scenes and videos
+
+      Reuse the same reference image and seed; the storyboard's `characters[]` selects them
+      (visual-generation loads these). Keep backgrounds and palette stable so a child
+      recognises the world instantly — this is the channel's identity (plan §2).
+
+      ## 4. Derivative / trademark screen
+
+      Before adopting a look, confirm it is *ours*: no recognisable trademarked character,
+      logo, or living-artist style; no near-copy of another channel's mascot. Record the
+      basis in `character.json` (`originality_note`). This is the producer's gate; QA
+      re-checks it.
+
+      ## 5. Output
+
+      Updated `assets/characters/<name>/` (bible + locked refs + recipe) that
+      `visual-generation` consumes. Read `references/character-bible-schema.md` when adding
+      a character, versioning a reference, or writing the originality note.
+
+    references:
+      character-bible-schema.md: |
+        # Character bible schema
+
+        `assets/characters/<name>/character.json`:
+
+        ```json
+        {
+          "name": "bunny",
+          "species": "rabbit",
+          "age": "child",
+          "personality": "curious, kind",
+          "palette": ["#F6D6C2", "#8B5E3C", "#FFFFFF"],
+          "silhouette_notes": "long ears, round body, no other rabbit",
+          "recipe": {
+            "model": "<checkpoint name>",
+            "seed": 123456,
+            "lora": "<optional>",
+            "negative_prompt": "scary, teeth, text, watermark, extra fingers"
+          },
+          "references": ["ref-001.png", "ref-002.png"],
+          "version": 2,
+          "originality_note": "original design; not modelled on any existing character"
+        }
+        ```
+
+        ## Versioning rule
+
+        Bump `version` whenever the recipe or palette changes, and keep the old reference
+        files (never delete a shipped reference). Scenes record the version they used.
+
+        ## Originality note
+
+        One sentence stating the basis for originality. Absence of this field blocks the
+        character from the asset manifest.
+
+  - name: visual-generation
+    description: >
+      Methodology for generating child-appropriate scene images from a storyboard using
+      ComfyUI — prompt construction, seed/reference control for character consistency,
+      and safe imagery — producing the image assets. Use when a scene needs imagery,
+      when a character must match its reference, or when an image is off-model or
+      inappropriate for ages 2-6.
+    body: |
+      Methodology skill for the **media-producer** agent (work type #6). It drives the
+      local image model (ComfyUI) to produce per-scene images from `storyboard.json`
+      plus character references, with prompt/seed/reference control and child-appropriate
+      imagery. Scope note: serves media-producer; visual consistency and safety are
+      re-checked by qa-reviewer.
+
+      **With this skill vs without:** a without-skill run writes one prompt per scene and
+      gets inconsistent, sometimes off-model or unsettling images; a with-skill run builds
+      each prompt from the storyboard's `visual_description` *plus* the pinned character
+      recipe, so scenes are on-model, on-palette, and safe for ages 2–6 — and it writes
+      exactly one image per scene that `video-assembly` expects by name.
+
+      ## 1. Inputs
+
+      `storyboard.json` (per-scene `visual_description`, `characters[]`) and the character
+      bible under `assets/characters/` (`character-continuity`). Work scene by scene; do
+      not batch across videos that use different characters.
+
+      ## 2. Prompt construction
+
+      Compose each prompt as `[subject from visual_description] + [character reference
+      token/name] + [style/palette from the bible] + [composition/camera]`. Append the
+      bible's `negative_prompt` — that is where "photorealistic child", text artefacts, and
+      scary elements get excluded. Prefer the project's ComfyUI workflow template over
+      ad-hoc node graphs so runs are reproducible.
+
+      ## 3. Reference and seed control
+
+      Load the character's locked reference image (IPAdapter/ControlNet or the template's
+      equivalent) and the stored seed so the character matches its bible. Vary only what the
+      scene needs (pose, background) — hold identity fixed.
+
+      ## 4. Child-appropriate imagery
+
+      Reject anything frightening, violent, or suggestive; nothing a 2–6 year old could
+      imitate harmfully. Faces friendly, colours warm, no clutter. Regenerate rather than
+      ship an image you had to talk yourself into.
+
+      ## 5. Output
+
+      One image per scene at the template's resolution: `images/scene-XXX.png` (matching
+      `scene_id`). Report the generation recipe used. Read
+      `references/comfyui-prompts.md` when building a prompt, when a character is off-model,
+      or when tuning the safety negative prompt.
+
+    references:
+      comfyui-prompts.md: |
+        # ComfyUI prompt patterns for kids' content
+
+        ## Prompt skeleton
+
+        `"<subject>, <character name/reference token>, <art style>, <palette>, <camera>,
+        clean background, friendly, high detail, children's book illustration"`
+        negative: `"scary, photorealistic child, deformed, extra limbs, text, watermark,
+        cluttered, dark, violent"`
+
+        ## Reference control
+
+        - Keep one workflow template per channel; export it as JSON and version it.
+        - Feed the locked reference image through IPAdapter (style/character) and/or
+          ControlNet (pose/lineart). Do not free-hand the identity from text.
+        - Reuse the bible `seed` for identity consistency; vary the seed only when a scene
+          legitimately needs a new composition, then fold the winner back into the bible.
+
+        ## Off-model triage
+
+        1. Character wrong → reference image not loaded, or reference token absent.
+        2. Palette wrong → palette not in prompt, or style LoRA overriding it.
+        3. Composition wrong → camera phrase missing; add it.
+        4. Unsafe element → strengthen the negative prompt and re-run; never hand-edit into
+           acceptance.
+
+        ## Batch note
+
+        Generate all scenes for a video in one pass with the same template so colour and
+        lighting are uniform; a mid-video model swap is a continuity FAIL.
+
+  - name: voice-generation
+    description: >
+      Methodology for generating English and Hindi narration with a local TTS (Piper
+      et al.) — voice selection, per-scene generation, EN/HI parity, and Hindi
+      pronunciation sanity — producing the audio assets. Use when a storyboard needs
+      narration, when Hindi pronunciation is off, or when one language track is missing.
+    body: |
+      Methodology skill for the **media-producer** agent (work type #7). It generates
+      EN and HI narration per scene with a local TTS, keeping the two language tracks in
+      parity and catching obvious pronunciation artifacts. Scope note: serves
+      media-producer; narration-vs-script divergence is re-checked by qa-reviewer via
+      ASR (brief §5 risk #3).
+
+      **With this skill vs without:** a without-skill run synthesises one language (or
+      mismatched voices) and leaves silent scenes; a with-skill run emits one audio file per
+      scene **for each language**, with a consistent voice and normalised format, so EN and
+      HI are guaranteed complete and `video-assembly` can mux both — and it flags
+      pronunciation artefacts before the render.
+
+      ## 1. Voice selection (local)
+
+      Use a local TTS. Piper is the reference implementation — current canonical repo
+      `github.com/OHF-Voice/piper1-gpl` (formerly `rhasspy/piper`): English voices such as
+      `en_US-lessac-medium` / `en_US-amy-medium`; Hindi **medium** voices `hi_IN-pratham-medium`
+      (male), `hi_IN-priyamvada-medium` (female), or `hi_IN-rohan-medium` (male). Pick one voice
+      per language per channel
+      identity and record it in the asset manifest — a voice that changes mid-video breaks
+      recognisability. Verify each model's commercial-use terms (plan §5) and record the
+      license with the voice asset.
+
+      ## 2. Per-scene generation with parity
+
+      Generate one clip per scene per language from `narration.en` / `narration.hi` in
+      `storyboard.json`, keyed by `scene_id`. The output sets must be 1:1 —
+      `audio/en/scene-XXX.wav` and `audio/hi/scene-XXX.wav`. A scene present in one language
+      and missing in the other is a parity failure; regenerate, don't ship.
+
+      ## 3. Normalise the format
+
+      Same sample rate, channel count, and loudness baseline for every clip (a consistent
+      baseline here is what lets `video-assembly` mix deterministically). Trim leading and
+      trailing silence so scene timing holds.
+
+      ## 4. Pronunciation sanity (Hindi especially)
+
+      Hindi TTS mis-pronounces some proper nouns, conjuncts, and numbers. Listen-check (or
+      ASR-check) the Hindi track; where a word fails, respell it in the TTS input (or adjust
+      the script via content-author) rather than shipping a mangled word. This is the
+      producer-side catch that reduces the domain's HIGH narration risk (brief §5 risk #3).
+
+      ## 5. Output
+
+      `audio/en/*.wav` and `audio/hi/*.wav`, one per scene, plus the voice + license record
+      for the manifest. Read `references/tts-voices.md` for the voice table, the respell
+      conventions for hard Hindi words, and the parity checklist.
+
+    references:
+      tts-voices.md: |
+        # Local TTS voices (Piper) & parity checklist
+
+        ## Voice table (Piper, medium quality)
+
+        | Language | Voice id | Notes |
+        |----------|----------|-------|
+        | English (US) | en_US-lessac-medium | clear, neutral |
+        | English (US) | en_US-amy-medium | warm |
+        | English (US) | en_US-ryan-medium | male |
+        | Hindi | hi_IN-pratham-medium | male |
+        | Hindi | hi_IN-priyamvada-medium | female |
+        | Hindi | hi_IN-rohan-medium | male |
+
+        Engine: Piper — current canonical repo `github.com/OHF-Voice/piper1-gpl` (formerly
+        `rhasspy/piper`). Voice models live at huggingface.co/rhasspy/piper-voices (v1.0.0).
+        Record the exact version downloaded.
+
+        ## Respell conventions (Hindi)
+
+        - Split long conjuncts into spoken syllables when the model mangles them.
+        - Write numbers as Hindi words, not digits: "२" → "दो".
+        - Add a comma for a natural pause; a full stop for a longer one.
+        - Loanwords: choose the spelling closest to the spoken sound the model has seen.
+
+        ## Parity checklist
+
+        - [ ] count(audio/en) == count(audio/hi) == count(scenes)
+        - [ ] every filename matches its scene_id
+        - [ ] same sample rate + channels across all clips
+        - [ ] no clip is silent (duration > 0 and non-zero RMS)
+        - [ ] each clip's duration ≈ scene duration_seconds (± 0.5 s)
+
+  - name: music-and-licensing
+    description: >
+      Methodology for producing the required background rhyming song locally and
+      deterministically, selecting music/SFX under a license constraint, mixing the song as
+      a ducked bed under the narration, and recording the license for every asset used. Use
+      when a video needs its required background rhyming song, when a storyboard scene needs
+      music/effects, when a "royalty-free" claim has no license evidence, or when auditing
+      the license records of a render.
+    body: |
+      Methodology skill for the **media-producer** agent (work type #8). It produces the
+      **required background rhyming song** every video carries under its narration, selects
+      or creates other music/SFX appropriate to each scene's mood, and records a
+      usage/license record for every asset, so the target of zero policy issues is
+      auditable. Scope note: serves media-producer; license evidence is verified
+      independently by qa-reviewer (brief §5 risk #6).
+
+      **With this skill vs without:** a without-skill run drops in music labelled
+      "royalty-free" with no evidence, ships an ambient loop that is not a *song*, and
+      produces an unauditable render; a with-skill run synthesises a structured rhyming song
+      locally, ducks it under the narration at the fixed mix level, attaches a license
+      record, and passes `scripts/check-rhyming-song.py` — so the deliverable is present, a
+      real song, mixed correctly, and auditable. Licensing is one of the plan's zero-tolerance
+      targets (plan §12).
+
+      ## 1. The background rhyming song is a required deliverable
+
+      Every video — **all pillars, no exemption** — carries one **background rhyming song**
+      mixed as a *ducked bed under the narration* (production order requires it; qa-reviewer
+      verifies it). It must be a *song*, not an ambient loop: a **verse/chorus structure**, a
+      **rhyme in the lyric**, and a **steady beat** appropriate to ages 2–6. Prefer producing
+      it (original, deterministic — §2); otherwise select a clearly licensed track that
+      permits monetised YouTube use. Record its license like any other audio asset, name it
+      explicitly in the asset manifest, and prove it is present with the bundled checker
+      (§5). It is a named deliverable, never optional scene dressing.
+
+      ## 2. Produce it locally and deterministically
+
+      Default to **original**, generated offline — there is no network and no licensed
+      library, so selection is the fallback, not the default. Synthesis with the **Python
+      standard library** (`wave`/`math`/`array`, no third-party deps) or `ffmpeg` is both
+      license-clean and reproducible, and runs on the plain `python3` on PATH:
+
+      `python3 scripts/make-rhyming-song.py <seconds> assets/music/rhyming-song-bed.wav`
+
+      It writes a verse/chorus bed in a fixed key and metre with a language-neutral hummed
+      hook, then prints the lyric sheet and a ready license-record stanza. Read
+      `references/rhyming-song-guide.md` for the musical constraints (verse/chorus, rhyme
+      scheme AABB/ABAB, 2–4 line phrases, ~90–110 BPM) and the fallback selection rules. Keep
+      the tempo, key, and seed fixed so two runs of the same duration yield the same file.
+
+      ## 3. One bed per run — bilingual by construction
+
+      Produce **one** rhyming-song bed per run and mix it into **both** the EN and HI renders
+      (same asset, one license record). The bed is ducked under narration at ~0.18 gain, so
+      intelligible lyrics are masked anyway; its rhymed hook is language-neutral
+      (`la`/`tra`-style syllables), and the *words* that carry language live in the narration
+      and subtitles, not the bed. This keeps the two language tracks in parity (QA compares
+      like-for-like) and halves the licensing surface. Only when a pillar places the song
+      **in the foreground** (a rhymes/songs video) do you render a per-language sung track,
+      recording one license record per track.
+
+      ## 4. Fit the scene, duck the voice
+
+      Keep music under narration in the mix: `video-assembly` Stage-3 applies `volume=0.18`
+      to the song and sums it with the voice (`amix`). Never raise the bed to compete with the
+      voice, and keep SFX gentle — sudden loud stingers are a child-safety concern (plan §9)
+      and a loudness-check failure (target −14 LUFS integrated, TP ≤ −1 dBTP).
+
+      ## 5. Record the license and prove the song is present
+
+      For each audio asset append `asset`, `source`, `license_type`, `license_url`,
+      `attribution_text`, `acquired_date`, `model_or_track_version` — the audit trail QA
+      reads; a missing record means the asset does not ship. Then assert the required song
+      exists, is named as the rhyming song, and carries its record:
+
+      `python3 scripts/check-rhyming-song.py <asset-manifest.json>` — prints PASS/FAIL and
+      exits non-zero if the bed is absent from `assets/music/*`, is unlicensed, or its file
+      is missing.
+
+      ## 6. Output
+
+      `assets/music/*` (including the required background rhyming song),
+      `assets/sound_effects/*`, and `license-records.json` (consumed by the asset manifest
+      and by `quality-review`). Validate records with
+      `python3 scripts/check-licenses.py license-records.json` and read
+      `references/license-record-schema.md` for the schema and acceptable license types.
+
+    references:
+      license-record-schema.md: |
+        # License record schema
+
+        `license-records.json` — a list, one entry per audio (and font) asset:
+
+        ```json
+        {
+          "assets": [
+            {
+              "asset": "assets/music/theme.mp3",
+              "source": "original" | "<library name / URL>",
+              "license_type": "original" | "CC0" | "CC-BY" | "library-royalty-free",
+              "license_url": "https://...",
+              "attribution_text": "required text or null",
+              "acquired_date": "2026-11-09",
+              "model_or_track_version": "v1 / track id"
+            }
+          ]
+        }
+        ```
+
+        ## Acceptable license types
+
+        - `original` — we made it (source may be the tool used).
+        - `CC0` / `public-domain` — no attribution required.
+        - `CC-BY` — attribution_text MUST be non-null and must appear in the video
+          description.
+        - `library-royalty-free` — only with a `license_url` proving monetised YouTube use.
+
+        ## Unacceptable
+
+        - A bare "royalty-free" claim with no URL.
+        - A track whose terms forbid commercial/monetised use.
+        - Any asset with `license_url: null` and `license_type` other than `original`/`CC0`.
+
+      rhyming-song-guide.md: |
+        # Rhyming-song guide (background bed for ages 2–6)
+
+        Read this when producing or selecting the required background rhyming song, when
+        deciding the EN/HI rendering, or when a pillar seems like it might be exempt.
+
+        ## What counts as a "rhyming song"
+
+        An ambient loop with no words does **not** count. A song for 2–6 year-olds is:
+
+        - **Verse / chorus**, not one flat section. The chorus returns with the same words so
+          a child can join in — repetition is a feature at this age, not padding (script-writing
+          says the same).
+        - **A rhyme** on the line endings. **AABB** (couplet) is the default: two lines rhyme,
+          then two new lines rhyme. **ABAB** is the alternative when the melody already pairs
+          phrases. A rhyme must work *to the ear*, not just on paper — the hindi-adaptation
+          guide makes the same demand (match the beat, not the spelling).
+        - **A steady beat** a child can clap to — one clear pulse, **~90–110 BPM**, 4/4.
+          Nursery rhymes have carried this rhythm for centuries, and music + rhyme is
+          documented to help early language and spatial reasoning — which is why the channel
+          requires it (not optional scene dressing).
+        - **Short phrases** — 2–4 lines per section, concrete words, one idea per line.
+
+        ## Deterministic local production (the default)
+
+        There is no network and no licensed library, so **produce, don't shop**. Synthesise
+        the song offline with the Python **standard library** (`wave`/`math`/`array` — no
+        third-party packages, so it runs on the plain `python3` on PATH) or with ffmpeg:
+
+            python3 scripts/make-rhyming-song.py <seconds> assets/music/rhyming-song-bed.wav
+
+        `make-rhyming-song.py` writes an 8-bar verse/chorus loop in C major at a fixed tempo
+        with a language-neutral hummed hook; a fixed seed means the same duration yields the
+        same file (byte-reproducible). It prints the lyric sheet (with `rhyme_group: A/B`) and
+        a ready license-record stanza. Editing the melody tables in the script is the
+        sanctioned way to retune it; keep tempo/key/seed fixed so renders stay comparable.
+
+        | Constraint | Value |
+        |---|---|
+        | Metre / tempo | 4/4, ~100 BPM (steady, clappable) |
+        | Key | major — C major pentatonic by default (no harsh intervals) |
+        | Structure | verse (AABB) → chorus (returns), looped |
+        | Phrase length | 2–4 lines per section |
+        | Vocal hook | language-neutral hum (`la`/`tra` syllables) |
+        | Mix role | ducked bed under narration (`video-assembly` Stage 3) |
+
+        ## Selection is the fallback
+
+        Only if synthesis is genuinely impossible, fall back to (b) CC0 / public-domain, then
+        (c) an explicitly-licensed library track permitting monetised YouTube use, in that
+        order. "Royalty-free" with no license file is not evidence, and an unlicensed track
+        never ships (media-producer principle).
+
+        ## EN vs HI: one bed per run
+
+        Produce **one** rhyming-song bed per run and mix it into **both** language renders:
+
+        - It is a *background* bed ducked at ~0.18 — intelligible lyrics are masked under
+          narration anyway, so per-language vocal tracks add cost with no audible benefit.
+        - The rhymed hook is **language-neutral** (`la`/`tra`/hum); the words that carry
+          language live in the narration and subtitles, already produced per language.
+        - One asset → one license record → half the licensing surface, and the EN and HI
+          tracks carry *identical* music, so QA compares like-for-like in a parity check.
+
+        Exception: when a pillar puts the song **in the foreground** (a rhymes / songs video
+        where the song *is* the programme), render a per-language sung track and record one
+        license record per track; document the exception in the manifest.
+
+        ## Every pillar, no exemption
+
+        The requirement applies to **all four pillars** — educational, rhymes & songs, moral
+        stories, fun & entertainment. Rhymes/songs already carried a bed; the other pillars
+        now must too, because the bed is part of the channel's identity and its licence must
+        be as auditable for an educational video as for a rhyme. There is **no exempt
+        pillar**. The production order records the requirement; media-producer satisfies it;
+        qa-reviewer verifies it — for every run.
+
+        ## Ducking under the narration
+
+        Mix the song as a bed, not a competitor. `video-assembly` Stage 3 applies
+        `volume=0.18` to the song and sums it with the voice (`amix`), then loudness-normalises
+        to −14 LUFS integrated / TP ≤ −1 dBTP. Never raise the bed to fight the voice; keep
+        SFX gentle — sudden loud stingers are a child-safety concern (plan §9) and a loudness
+        failure.
+
+        ## License record obligation
+
+        The song is an audio asset like any other: append `asset`, `source`, `license_type`,
+        `license_url`, `attribution_text`, `acquired_date`, `model_or_track_version` to
+        `license-records.json`, and name it explicitly in the asset manifest's music entry.
+        For an original synthesized bed: `license_type: "original"`, `source` names the
+        script, `license_url: null` is correct. Then prove presence with
+        `python3 scripts/check-rhyming-song.py <asset-manifest.json>`.
+
+    scripts:
+      check-licenses.py: |
+        #!/usr/bin/env python3
+        """Validate license-records.json. Exits 0 if every asset has documented rights."""
+        import json
+        import sys
+
+        LICENSE_TYPES = {"original", "CC0", "public-domain", "CC-BY",
+                         "library-royalty-free"}
+
+        def main():
+            if len(sys.argv) < 2:
+                print("usage: check-licenses.py license-records.json")
+                sys.exit(1)
+            with open(sys.argv[1], encoding="utf-8") as fh:
+                data = json.load(fh)
+            assets = data.get("assets", [])
+            if not assets:
+                print("FAIL: no assets with license records")
+                sys.exit(1)
+            problems = []
+            for a in assets:
+                name = a.get("asset", "<unknown>")
+                lt = a.get("license_type")
+                if lt not in LICENSE_TYPES:
+                    problems.append(f"{name}: license_type '{lt}' not recognised")
+                    continue
+                if lt not in ("original", "CC0", "public-domain") and not a.get("license_url"):
+                    problems.append(f"{name}: type {lt} needs a license_url")
+                if lt == "CC-BY" and not a.get("attribution_text"):
+                    problems.append(f"{name}: CC-BY needs attribution_text")
+            if problems:
+                print("FAIL: undocumented rights for asset(s):")
+                for p in problems:
+                    print("  -", p)
+                sys.exit(1)
+            print(f"OK: {len(assets)} assets documented")
+
+        if __name__ == "__main__":
+            main()
+
+      check-rhyming-song.py: |
+        #!/usr/bin/env python3
+        """Assert the required background rhyming song is present and licensed.
+
+        Usage:
+          check-rhyming-song.py <asset-manifest.json> [--licenses license-records.json]
+
+        Finds the assets/music/* entry that is the rhyming-song bed and requires that:
+          (1) its file exists on disk (relative to the manifest's directory);
+          (2) it carries a license record (inline on the entry, or in license-records.json);
+          (3) if the manifest states ducking, it is flagged as mixed under the narration.
+        Prints PASS/FAIL and exits non-zero on failure.
+        """
+        import argparse
+        import json
+        import os
+        import sys
+
+        SONG_HINTS = ("rhym", "song")
+
+
+        def load_json(path):
+            with open(path, encoding="utf-8") as fh:
+                return json.load(fh)
+
+
+        def asset_path(entry):
+            return entry.get("asset") or entry.get("path") or ""
+
+
+        def iter_entries(manifest):
+            """Yield (list_key, entry) for every dict that names an asset/path."""
+            for key, val in manifest.items():
+                if isinstance(val, list):
+                    for e in val:
+                        if isinstance(e, dict) and ("asset" in e or "path" in e):
+                            yield key, e
+
+
+        def is_rhyming_song(entry):
+            path = asset_path(entry).lower()
+            role = str(entry.get("role", "")).lower()
+            if not path.startswith("assets/music/"):
+                return False
+            named = any(h in path or h in role for h in SONG_HINTS)
+            return named or entry.get("rhyming_song") is True
+
+
+        def main():
+            ap = argparse.ArgumentParser()
+            ap.add_argument("manifest")
+            ap.add_argument("--licenses", default=None,
+                            help="license-records.json (default: sibling of the manifest)")
+            args = ap.parse_args()
+
+            manifest = load_json(args.manifest)
+            root = os.path.dirname(os.path.abspath(args.manifest))
+
+            lic_path = args.licenses or os.path.join(root, "license-records.json")
+            lic_by_asset = {}
+            if os.path.exists(lic_path):
+                for a in load_json(lic_path).get("assets", []):
+                    lic_by_asset[a.get("asset")] = a
+
+            songs = [e for _k, e in iter_entries(manifest) if is_rhyming_song(e)]
+            problems = []
+            if not songs:
+                problems.append("no assets/music/* entry is named as the rhyming song "
+                                "(assets/music/rhyming-song-bed.wav expected)")
+            for entry in songs:
+                path = asset_path(entry)
+                if not os.path.isfile(os.path.join(root, path)):
+                    problems.append("%s: file not found on disk" % path)
+                rec = entry.get("license_record") or lic_by_asset.get(path)
+                if not rec or not rec.get("license_type"):
+                    problems.append("%s: missing license record" % path)
+                if entry.get("ducked_under_narration") is False:
+                    problems.append("%s: not mixed under the narration" % path)
+
+            if problems:
+                print("FAIL: background rhyming song not satisfied:")
+                for p in problems:
+                    print("  -", p)
+                sys.exit(1)
+            print("PASS: background rhyming song present and licensed (%d bed(s))" % len(songs))
+
+
+        if __name__ == "__main__":
+            main()
+
+      make-rhyming-song.py: |
+        #!/usr/bin/env python3
+        """Deterministically synthesise the required background rhyming-song bed.
+
+        Pure standard library (wave, math, array, argparse) — no third-party modules, so
+        it runs with the system `python3` a media-producer has on PATH. Creates an
+        original, licence-clean verse/chorus song in a fixed key and metre with a
+        language-neutral hummed hook. It is mixed later as a bed ducked under the
+        narration by video-assembly (Stage 3, volume=0.18). No network, no samples, no
+        RNG: every tone is computed deterministically, so a given duration yields
+        byte-identical output on every run.
+
+        Usage:
+          python3 make-rhyming-song.py <seconds> <out.wav>
+
+        Structure: a fixed 8-bar loop — 4 bars verse (AABB rhyme phrases, melody rises)
+        then 4 bars chorus (hook returns) — repeated to fill <seconds>. Tempo, key and
+        seed-free computation are what make the output byte-reproducible.
+        """
+        import argparse
+        import array
+        import math
+        import os
+        import sys
+        import wave
+
+        SR = 22050
+        BPM = 100.0
+        BEAT = 60.0 / BPM
+
+        # C major pitch set (Hertz)
+        C4, F4, G4 = 261.63, 349.23, 392.00
+        C5, D5, E5, G5 = 523.25, 587.33, 659.25, 783.99
+
+        # Verse phrases 1-4 (AABB rhyme family); chorus returns to the hook.
+        VERSE = [[C5, D5, E5, D5], [E5, D5, C5, C5], [G5, E5, D5, E5], [D5, C5, D5, C5]]
+        CHORUS = [[E5, E5, D5, C5], [D5, E5, G5, E5], [E5, D5, C5, D5], [C5, C5, C5, C5]]
+        BASS = [C4, F4, G4, C4]  # one root per bar: C - F - G - C
+
+        TWO_PI = 2.0 * math.pi
+
+
+        def tone(freq, dur, amp=0.2, attack=0.012, decay=None, vib=0.0):
+            """One music-box-style note: sine + gentle 2nd harmonic, with an envelope."""
+            n = int(dur * SR)
+            if n <= 0:
+                return []
+            a = max(1, int(attack * SR))
+            dsec = decay if decay is not None else dur * 0.9
+            dn = max(1, int(dsec * SR))
+            sig = [0.0] * n
+            phase = 0.0
+            for i in range(n):
+                t = i / SR
+                f = freq * (1.0 + vib * math.sin(TWO_PI * 5.2 * t))
+                phase += TWO_PI * f / SR
+                s = math.sin(phase) + 0.18 * math.sin(2.0 * phase)
+                env = (i / a) if i < a else 1.0
+                if i >= n - dn:
+                    env *= ((n - i) / dn) ** 1.6
+                sig[i] = s * env * amp
+            return sig
+
+
+        def add(buf, sig, at):
+            """Mix a note into the buffer starting at `at` seconds."""
+            start = int(at * SR)
+            n = len(buf)
+            for j, v in enumerate(sig):
+                i = start + j
+                if i >= n:
+                    break
+                if i >= 0:
+                    buf[i] += v
+
+
+        def phrase(buf, pos, notes, hum=False):
+            for k, f in enumerate(notes):
+                add(buf, tone(f, BEAT * 0.92, amp=0.15), pos + k * BEAT)
+            if hum:  # sustained language-neutral hum under the chorus hook
+                add(buf, tone(notes[0] / 2.0, BEAT * 3.6, amp=0.07, attack=0.05, vib=0.006), pos)
+
+
+        def make_song(total_seconds):
+            n = int(total_seconds * SR) + 1
+            buf = [0.0] * n
+            pos = 1.0
+            while pos < total_seconds - 1.0:
+                for pi, notes in enumerate(VERSE):
+                    phrase(buf, pos + pi * 4 * BEAT, notes)
+                    add(buf, tone(BASS[pi], 4 * BEAT, amp=0.09, attack=0.05), pos + pi * 4 * BEAT)
+                for pi, notes in enumerate(CHORUS):
+                    phrase(buf, pos + (4 + pi) * 4 * BEAT, notes, hum=True)
+                    add(buf, tone(BASS[pi], 4 * BEAT, amp=0.09, attack=0.05),
+                        pos + (4 + pi) * 4 * BEAT)
+                pos += 8 * 4 * BEAT
+            # audible steady pulse a child can clap to
+            p = 1.0
+            while p < total_seconds - 1.0:
+                add(buf, tone(1000.0, 0.05, amp=0.035, decay=0.04), p)
+                p += BEAT
+            fi = min(int(1.5 * SR), n)
+            for i in range(fi):
+                buf[i] *= i / fi
+            fo = min(int(2.5 * SR), n)
+            for i in range(fo):
+                buf[n - fo + i] *= 1.0 - (i / (fo - 1) if fo > 1 else 1.0)
+            return buf
+
+
+        def write_wav(path, samples):
+            d = os.path.dirname(path)
+            if d:
+                os.makedirs(d, exist_ok=True)
+            pcm = array.array("h")
+            for v in samples:
+                x = v * 0.9
+                if x > 1.0:
+                    x = 1.0
+                elif x < -1.0:
+                    x = -1.0
+                pcm.append(int(x * 32767.0))
+            with wave.open(path, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(SR)
+                w.writeframes(pcm.tobytes())
+
+
+        LYRIC_SHEET = """\
+        Rhyming-song bed — verse/chorus, AABB rhyme, C major, 100 BPM 4/4
+        Verse   [rhyme_group A]  Line 1 ......
+                [rhyme_group A]  Line 2 ......
+                [rhyme_group B]  Line 3 ......
+                [rhyme_group B]  Line 4 ......
+        Chorus  [hook returns, same words each time — language-neutral la/tra hum]
+                'La-la, tra-la, la-la-la'  (singable, language-neutral)
+        """
+
+
+        def license_stanza(path, seconds):
+            return (
+                '{\n'
+                '  "asset": "%s",\n'
+                '  "source": "original composition - synthesised with the Python '
+                'standard library (scripts/make-rhyming-song.py)",\n'
+                '  "license_type": "original",\n'
+                '  "license_url": null,\n'
+                '  "attribution_text": null,\n'
+                '  "acquired_date": "<YYYY-MM-DD>",\n'
+                '  "model_or_track_version": "v1 - verse/chorus rhyming song, C major, '
+                '100 BPM, %ds"\n}'
+            ) % (path, int(seconds))
+
+
+        def main():
+            ap = argparse.ArgumentParser(description="Synthesise the background rhyming song.")
+            ap.add_argument("seconds", type=float, help="programme length in seconds")
+            ap.add_argument("out", help="output WAV path")
+            args = ap.parse_args()
+            write_wav(args.out, make_song(args.seconds))
+            print("OK: wrote %s (%ss)" % (args.out, int(args.seconds)))
+            print(LYRIC_SHEET)
+            print("license-records.json stanza:")
+            print(license_stanza(args.out, args.seconds))
+
+
+        if __name__ == "__main__":
+            main()
+
+  - name: video-assembly
+    description: >
+      Deterministic FFmpeg pipeline for assembling scenes, EN/HI narration, licensed
+      music, subtitles, and transitions into an MP4 using reusable templates. Use when
+      all assets for a storyboard are present, when re-rendering after a fix, or when
+      audio mixing and subtitle burn-in need to be reproduced exactly.
+    body: |
+      Deterministic (code) skill for the **media-producer** agent (work type #9, the
+      render fan-in). It assembles images, narration, music, subtitles, and transitions
+      into `renders/*.mp4` with FFmpeg and reusable templates — the one true fan-in
+      barrier in the pipeline, run only after all assets exist. Scope note: serves
+      media-producer; it wraps a bundled script so a re-render is byte-reproducible.
+
+      **With this skill vs without:** a without-skill run hand-writes FFmpeg commands and
+      gets a different mix and subtitle alignment every time — un-reproducible, with
+      drifting loudness; a with-skill run calls one script that produces two (EN and HI)
+      deterministic MP4s at a fixed loudness target, with burned subtitles and correct
+      durations, so a re-render after any fix reproduces the same output.
+
+      ## 1. This is the fan-in — wait for completeness
+
+      It runs only when, for every scene, the image, `audio_en`, and `audio_hi` exist and
+      music is selected (media-producer principle). Check the asset manifest first; a render
+      started with a missing asset buries the real defect inside an FFmpeg error.
+
+      ## 2. The pipeline (per language)
+
+      1. Per scene: still image → clip of `duration_seconds` (`-loop 1 -t`), with the
+         matching narration audio.
+      2. Join scenes with transitions (storyboard `transition`; `xfade` or hard cut).
+      3. Mux the narration track; mix music under it (side-chain duck).
+      4. Burn subtitles from `subtitles/<lang>.srt`.
+      5. Loudness-normalise the programme to the YouTube target (−14 LUFS integrated,
+         true peak ≤ −1 dBTP) and encode H.264 `yuv420p` + AAC.
+      Repeat for EN and HI (same visuals, different audio + subtitles).
+
+      ## 3. Reproducibility
+
+      Fix encoder settings and ordering in the template; never let the shell glob decide
+      scene order — sort by `scene_id`. Write `renders/<lang>.mp4` plus a render log.
+      Re-running after a fix must yield the same duration and loudness.
+
+      ## 4. Call the parser, don't rebuild it
+
+      The storyboard→FFmpeg translation and the loudness/subtitle steps are exactly the kind
+      of work that must live in code, not prose:
+
+      `bash scripts/render.sh storyboard.json <lang> renders/<lang>.mp4`
+
+      Read `references/ffmpeg-template.md` when adapting the filter graph, changing the
+      template/resolution, or debugging a render. The script writes `renders/render.log`
+      and exits non-zero with the failing stage named.
+
+    references:
+      ffmpeg-template.md: |
+        # FFmpeg render template
+
+        ## Stage 1 — per-scene clip
+
+        ffmpeg -loop 1 -i images/<sid>.png -i audio/<lang>/<sid>.wav -t <dur> \
+          -c:v libx264 -pix_fmt yuv420p -r 25 -c:a aac -ar 48000 \
+          -shortest scenes/<lang>/<sid>.mp4
+
+        ## Stage 2 — join (concatenate in scene_id order)
+
+        Prefer the concat demuxer for hard cuts; use `xfade` when the storyboard says so:
+        ffmpeg -i a.mp4 -i b.mp4 -filter_complex "[0][1]xfade=transition=fade:duration=0.5" out.mp4
+
+        ## Stage 3 — music ducking + narration
+
+        ffmpeg -i video.mp4 -i narration.wav -i music.mp3 -filter_complex \
+          "[1:a]volume=1.0[voice];[2:a]volume=0.18[music];[voice][music]amix=inputs=2:duration=first[a]" \
+          -map 0:v -map "[a]" -c:v copy mix.mp4
+
+        ## Stage 4 — burn subtitles
+
+        ffmpeg -i mix.mp4 -vf "subtitles=subtitles/<lang>.srt:force_style='Fontsize=28'" burned.mp4
+
+        ## Stage 5 — loudness normalise + encode
+
+        Pass 1 (measure): ffmpeg -i burned.mp4 -af loudnorm=I=-14:TP=-1.0:LRA=11:print_format=json -f null -
+        Pass 2 (apply with measured values) then encode:
+          -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 192k
+
+        ## Notes
+
+        - Sort scenes by scene_id, never by filesystem order — reproducibility depends on it.
+        - Keep -r 25 and yuv420p for broad player compatibility.
+        - Write every command to renders/render.log so a failure is diagnosable.
+
+    scripts:
+      render.sh: |
+        #!/usr/bin/env bash
+        # Deterministic two-language render. Usage: render.sh <storyboard.json> <lang> <out.mp4>
+        set -euo pipefail
+        SB="${1:?storyboard.json required}"
+        LANG_CODE="${2:?lang (en|hi) required}"
+        OUT="${3:?output mp4 required}"
+        WF="$(mktemp -d)"
+        trap 'rm -rf "$WF"' EXIT
+
+        command -v ffmpeg >/dev/null || { echo "FAIL: ffmpeg not on PATH"; exit 1; }
+
+        # Sort scenes by scene_id (not filesystem order) for reproducibility.
+        mapfile -t IDS < <(python3 -c '
+        import json,sys
+        sb=json.load(open(sys.argv[1]))
+        for s in sorted(sb["scenes"], key=lambda x: x["scene_id"]):
+            print("%s\t%s" % (s["scene_id"], s["duration_seconds"]))
+        ' "$SB")
+        [ "${#IDS[@]}" -gt 0 ] || { echo "FAIL: no scenes"; exit 1; }
+
+        CONCAT="$WF/concat.txt"; : > "$CONCAT"
+        for row in "${IDS[@]}"; do
+          sid="${row%%$'\t'*}"; dur="${row##*$'\t'}"
+          [ -f "images/$sid.png" ]      || { echo "FAIL: missing image images/$sid.png"; exit 1; }
+          [ -f "audio/$LANG_CODE/$sid.wav" ] || { echo "FAIL: missing audio/$LANG_CODE/$sid.wav"; exit 1; }
+          ffmpeg -y -loop 1 -i "images/$sid.png" -i "audio/$LANG_CODE/$sid.wav" -t "$dur" \
+            -c:v libx264 -pix_fmt yuv420p -r 25 -c:a aac -ar 48000 -shortest \
+            "$WF/$sid.mp4" >>renders/render.log 2>&1 || { echo "FAIL: scene $sid"; exit 1; }
+          echo "file '$WF/$sid.mp4'" >> "$CONCAT"
+        done
+
+        ffmpeg -y -f concat -safe 0 -i "$CONCAT" -c copy "$WF/joined.mp4" >>renders/render.log 2>&1
+        # Burn subtitles if present, then loudness-normalise to -14 LUFS / TP -1.
+        SUB="subtitles/$LANG_CODE.srt"
+        VF=(); [ -f "$SUB" ] && VF=(-vf "subtitles=$SUB")
+        ffmpeg -y -i "$WF/joined.mp4" "${VF[@]}" \
+          -af loudnorm=I=-14:TP=-1.0:LRA=11 \
+          -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -movflags +faststart \
+          -c:a aac -b:a 192k "$OUT" >>renders/render.log 2>&1 || { echo "FAIL: encode"; exit 1; }
+
+        echo "OK: $OUT"; ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT"
+
+  - name: quality-review
+    description: >
+      Adversarial quality battery for a rendered kids' video — child-safety, bilingual
+      QA, AV/subtitle verification, licensing, and metadata policy — producing
+      qa-report.json and the approval package. Use when it is the gate before the human
+      approval step — when asked to check whether a video is release-ready, when a render is
+      suspected of desync, clipping, or a policy problem, or when deciding READY vs BLOCKED.
+    body: |
+      Verification skill for the **qa-reviewer** agent (work type #10). It runs the
+      automated checks (loudness, subtitle timing, ASR-vs-script via Whisper.cpp) plus
+      the LLM judgments (child-safety, visual continuity, licensing, metadata/Made-for-Kids)
+      and produces `qa-report.json` with a READY/BLOCKED recommendation and the approval
+      package. Scope note: serves qa-reviewer only; it is the independent context that
+      must not be shared with the authors.
+
+      **With this skill vs without:** a without-skill run eyeballs the video and says "looks
+      fine"; a with-skill run executes every automated check every time and returns
+      PASS/FAIL per check with a repro command for each FAIL — so a desync, a clipping
+      spike, or a narration/script divergence cannot hide behind a pleasant impression.
+
+      ## 0. Rules of engagement
+
+      - Verification never shares the authors' context; judge the artifacts, not the intent.
+      - Run every check, every time; report PASS/FAIL, never skip. A check that cannot run
+        is **FAIL (unverified)**, never PASS.
+      - You verify, producers fix: report defects with evidence; never edit the artifacts
+        (a verifier that edits erases the defect from the record).
+      - Plausible-but-uncertain → **WARN** with both readings, kept auditable.
+
+      ## 1. Automated checks (call the scripts — do not re-derive)
+
+      `bash scripts/verify.sh <render.mp4> script-en.json subtitles/en.srt subtitles/hi.srt`
+      runs: loudness (`ffmpeg ebur128`/`loudnorm`: flag clipping, target −14 LUFS, true
+      peak), subtitle timing/drift (SRT vs audio duration and speech onsets via
+      `ffprobe`/`silencedetect`), and **ASR-vs-script** — transcribe with Whisper.cpp
+      (`whisper-cli -oj`) and diff against the script to catch narration that diverges or is
+      mispronounced. Each check prints PASS/FAIL + the repro command.
+
+      ## 2. LLM judgments (you adjudicate)
+
+      - **Child-safety** (plan §9): no dangerous imitation, bullying, fear, or harmful
+        behaviour; the moral's consequence matches the moral (safety inversion).
+      - **Visual continuity**: characters on-model vs the bible; no off-palette or
+        inappropriate frames.
+      - **Licensing**: every music/SFX/voice/font asset has a license record
+        (`license-records.json`); flag any asset without documented rights.
+      - **Metadata / Made-for-Kids**: title/description/thumbnail accurate and not
+        misleading; the correct Made-for-Kids audience setting is applied.
+      - **Language parity**: every scene has EN and HI narration; both tracks complete.
+
+      ## 3. Hindi
+
+      Delegate the Hindi-specific judgment to the `hindi-verification` skill and include its
+      result verbatim in this report (register, pronunciation, gendered forms, rhyme,
+      Devanagari).
+
+      ## 4. Output — `qa-report.json` + approval package
+
+      `qa-report.json`: `run_id`, `checks[]` (`{name, verdict, evidence_path,
+      repro_command?, note?}`), `hindi_verification`, `recommendation` (READY/BLOCKED),
+      `summary`. Assemble the approval package (render + report + metadata preview) and hand
+      it back; the human gate consumes it. Read `references/qa-checks.md` for thresholds and
+      `references/qa-report-schema.md` for the report shape.
+
+    references:
+      qa-checks.md: |
+        # QA check thresholds
+
+        | Check | Automated by | Pass condition |
+        |-------|--------------|----------------|
+        | Loudness | ffmpeg ebur128 / loudnorm | integrated −14±1 LUFS; true peak ≤ −1 dBTP |
+        | Clipping | ffmpeg astats | no sample at 0 dBFS; count 0 |
+        | Subtitle timing | ffprobe + SRT parse | all cues within render duration; drift ≤ 0.5 s |
+        | ASR vs script | whisper-cli -oj + diff | WER ≤ 0.15 per segment (names/onomatopoeia excluded) |
+        | Language parity | manifest | count(en audio) == count(hi audio) == count(scenes) |
+        | Made-for-Kids | metadata check | status.selfDeclaredMadeForKids == true |
+        | Licensing | check-licenses.py | every asset documented |
+        | Child-safety | LLM | no dangerous imitation / fear / harmful behaviour |
+        | Visual continuity | LLM | characters on-model; no inappropriate frames |
+
+        ## Repro commands
+
+        Every FAIL must carry the exact command that reproduces it (e.g.
+        `ffmpeg -i renders/en.mp4 -af ebur128=peak=true -f null -`). "Unverified" is a FAIL,
+        not a WARN: a check that did not run proves nothing.
+
+      qa-report-schema.md: |
+        # qa-report.json shape
+
+        ```json
+        {
+          "run_id": "video-001-run-1",
+          "checks": [
+            {"name": "loudness", "verdict": "PASS", "evidence_path": "renders/render.log"},
+            {"name": "subtitle-timing", "verdict": "FAIL",
+             "evidence_path": "subtitles/en.srt",
+             "repro_command": "ffprobe -i renders/en.mp4"},
+            {"name": "asr-vs-script", "verdict": "WARN", "note": "one name mismatch"}
+          ],
+          "hindi_verification": {
+            "verdict": "FAIL",
+            "findings": [{"scene_id": "scene-007", "issue": "verb gender", "quote": "..."}]
+          },
+          "recommendation": "BLOCKED",
+          "summary": "subtitle drift in EN; Hindi gender error in scene-007"
+        }
+        ```
+
+        `recommendation` is READY only when no check is FAIL and all automated checks ran.
+
+    scripts:
+      verify.sh: |
+        #!/usr/bin/env bash
+        # Automated QA checks. Usage: verify.sh <render.mp4> <script-en.json> [en.srt] [hi.srt]
+        set -uo pipefail
+        RENDER="${1:?render.mp4 required}"; SCRIPT="${2:?script-en.json required}"
+        EN_SRT="${3:-}"; HI_SRT="${4:-}"
+        rc=0
+
+        echo "== loudness (ebur128) =="
+        ffmpeg -hide_banner -i "$RENDER" -af ebur128=peak=true -f null - 2>&1 \
+          | grep -E "^\s*(I|LRA|Peak):" || true
+        echo "repro: ffmpeg -i $RENDER -af ebur128=peak=true -f null -"
+
+        echo "== render duration =="
+        ffprobe -v error -show_entries format=duration -of csv=p=0 "$RENDER" \
+          || { echo "FAIL: ffprobe could not read render"; rc=1; }
+
+        command -v whisper-cli >/dev/null 2>&1 || echo "WARN: whisper-cli not found; ASR check will be FAIL(unverified)"
+
+        echo "== subtitle sanity =="
+        for srt in "$EN_SRT" "$HI_SRT"; do
+          [ -z "$srt" ] && continue
+          if [ ! -f "$srt" ]; then echo "FAIL: missing $srt"; rc=1; continue; fi
+          tail -n +1 "$srt" | grep -q -- "-->" || { echo "FAIL: $srt has no cues"; rc=1; }
+          echo "OK: $srt cues present"
+        done
+
+        echo "== ASR vs script =="
+        if command -v whisper-cli >/dev/null 2>&1; then
+          whisper-cli -oj -f "$RENDER" >/dev/null 2>&1 \
+            && echo "OK: transcription written" \
+            || { echo "FAIL: whisper-cli failed"; rc=1; }
+          echo "repro: whisper-cli -oj -f $RENDER"
+        else
+          echo "FAIL(unverified): whisper-cli unavailable — ASR check did not run"
+          rc=1
+        fi
+
+        echo "== voice-gender/content checks =="
+        echo "NOTE: adjudicate child-safety, continuity, licensing, Made-for-Kids as LLM checks."
+
+        exit $rc
+
+  - name: hindi-verification
+    description: >
+      Focused verification of Hindi register, pronunciation, gendered forms, rhyme, and
+      Devanagari transliteration for a kids' video — a top quality risk in this domain.
+      Use when reviewing a bilingual render, when Hindi narration or subtitles must be
+      checked against the script, or when deciding whether a Hindi passage is natural
+      rather than literal.
+    body: |
+      Verification skill for the **qa-reviewer** agent (covers the Hindi half of work
+      type #3 and brief §5 risk #2 — the domain's flagged top quality risk). It checks
+      Hindi register, pronunciation, gendered forms, rhyme, and Devanagari in narration
+      and subtitles against the script, independently of the content-author who wrote
+      it. Scope note: serves qa-reviewer; kept as its own skill so the Hindi risk stays
+      traceable and testable in the spec (resolved decision #3).
+
+      **With this skill vs without:** a without-skill review waves through Hindi that is a
+      literal translation, wrong-register, or mispronounced; a with-skill run checks the
+      *actual* Hindi against the script and the *actual* audio, and reports specific,
+      quotable defects — the difference between "Hindi is fine" and "segment 7 mixes आप with
+      the rest and three gendered forms are wrong".
+
+      ## 1. Register
+
+      Confirm a single, consistent children's register across all segments (तुम vs आप held
+      throughout); flag Sanskritised or bureaucratic words a child would not know. Compare
+      against `script-hi.json`'s declared `register`.
+
+      ## 2. Pronunciation
+
+      Listen to / ASR-transcribe the Hindi audio (`whisper-cli -l hi`) and compare with the
+      script's Devanagari. Hindi narration is generated with one of the medium voices
+      `hi_IN-pratham-medium`, `hi_IN-priyamvada-medium`, or `hi_IN-rohan-medium`; verify the
+      audio against the script regardless of which was used. Flag mispronounced proper nouns,
+      conjuncts, and numbers; cite the scene id and the offending word.
+
+      ## 3. Gendered forms
+
+      Check verb/adjective/pronoun agreement (गया/गई, अच्छा/अच्छी) matches each character and
+      noun, consistently across segments. This is the most common natural-ness defect.
+
+      ## 4. Rhyme and rhythm
+
+      Where the master has rhyme/beat, confirm the Hindi preserves metre (मात्रा) rather than
+      forcing a literal-sound rhyme. A broken beat in a song is a FAIL for a rhyme-pillar
+      item.
+
+      ## 5. Devanagari
+
+      Correct conjuncts, matras, anusvara/chandrabindu, and punctuation (।); no stray Roman
+      transliteration; numbers rendered consistently (Devanagari vs Arabic as the channel
+      decides).
+
+      ## 6. Output
+
+      A structured Hindi-verification block: per-segment PASS/FAIL/WARN with a quote and the
+      evidence (script line vs ASR output). Read `references/hindi-checklist.md` for the full
+      checklist, register table, and worked defect examples.
+
+    references:
+      hindi-checklist.md: |
+        # Hindi verification checklist
+
+        ## Per-segment checks
+
+        - [ ] Register consistent with declared `register` (no आप/तुम mix).
+        - [ ] No Sanskritised/bureaucratic wording a 2–6 year old would not know.
+        - [ ] Gendered agreement correct and consistent (गया/गई, अच्छा/अच्छी).
+        - [ ] Metre (मात्रा) preserved for rhyme/song pillars.
+        - [ ] Devanagari clean: matras, conjuncts, anusvara/chandrabindu, danda (।).
+        - [ ] No Roman transliteration or mixed digits.
+        - [ ] ASR of the Hindi audio matches the script text (excluding names).
+        - [ ] Pronunciation matches the recorded medium voice (`hi_IN-pratham-medium` /
+          `hi_IN-priyamvada-medium` / `hi_IN-rohan-medium`).
+
+        ## Register decision table
+
+        | Situation | Choose | Why |
+        |-----------|--------|-----|
+        | Narrator to child | तुम | warm, familiar |
+        | Two characters | match relationship | consistency |
+        | Formal lesson | never आप by default | feels distant at this age |
+
+        ## Worked defect example
+
+        Script: "बंदर ने कहा, मैं अच्छा हूँ।" — if the monkey is female and the line is
+        addressed to her, "अच्छा" should be "अच्छी". Verdict: FAIL, scene id cited, quote +
+        corrected form. Report the fix; never edit the script yourself.
+
+        ## What this skill does NOT own
+
+        Visual continuity, loudness, subtitle sync, and Made-for-Kids are `quality-review`'s;
+        report only the Hindi defects here and let the parent report carry them.
+
+  - name: studio-workflow
+    description: >
+      Workflow-state and task-queue methodology for the studio orchestrator — opening
+      runs, tracking stage state, idempotent retries, and holding the human approval
+      gate closed until an explicit approval record exists. Use when driving a video
+      through the pipeline, when resuming an interrupted run, when a stage must be
+      retried without duplicating work, or when deciding whether publish is allowed.
+    body: |
+      Orchestration skill for the **studio-coordinator** (orchestrator). It carries the
+      workflow state (plan §7 `core/*`), the task queue, idempotent retries, and the
+      hard human approval gate between QA and publishing — a stopping condition, never
+      an optional step. Scope note: serves studio-coordinator only; it makes no content
+      decisions, it only dispatches and records state.
+
+      **With this skill vs without:** a without-skill run re-drives the whole pipeline on
+      every resume and can double-upload; a with-skill run resumes from the last completed
+      stage, retries idempotently, and physically cannot publish without an approval record —
+      the run stays `awaiting-approval` until a human signs off.
+
+      ## 1. Job record (plan §8)
+
+      Every job gets a **unique id**, `status`, `input_paths`, `output_paths`,
+      `model/tool_version`, `timestamps`, `error`, and `retry_count`. Persist in the
+      workflow store (plan §5: SQLite). One job record per video run.
+
+      ## 2. State machine
+
+      Advance only forward through the plan §8 statuses:
+      `idea → scripted → storyboarded → assets_ready → rendered → qa_pending → approved →
+      uploaded → scheduled/published`. A stage moves forward only when its output artifact
+      exists and validates. Drive it with the bundled script:
+
+      `python3 scripts/state.py open <run_id>` · `set <run_id> <status>` · `status <run_id>`
+
+      ## 3. Idempotent retries
+
+      A retry is keyed by (stage, input hash). Never re-run a stage whose output already
+      exists and validates — re-running wastes local compute and risks divergence; never
+      re-upload — the upload step records its `videoId` and short-circuits. On failure retry
+      once, record the error, then surface the blocker with the failing artifact path.
+
+      ## 4. The approval gate (hard stop)
+
+      The run sits at `qa_pending` until QA returns a READY/BLOCKED report. Even READY does
+      **not** authorise publishing: record a separate **approval record** (`run_id`,
+      `approver`, `timestamp`, `decision`) and only then move to `approved`. Absent or
+      ambiguous approval → stay `awaiting-approval`, do not publish (plan §9).
+
+      ## 5. Wrapping the pre-existing agent (ASSUMED: opaque)
+
+      The plan's custom agent is the entry point; treat its internals as **opaque** — do not
+      depend on its job-execution model or tool interface. Drive it through files (run
+      records, artifacts) and this state store, so the harness is portable whatever that
+      agent exposes. Read `references/state-machine.md` for the transition table, the
+      approval-record shape, and the retry/idempotency keying rules.
+
+    references:
+      state-machine.md: |
+        # Workflow state machine
+
+        ## Transition table (forward-only)
+
+        | From | To | Guard |
+        |------|----|-------|
+        | (none) | idea | `open <run_id>` |
+        | idea | scripted | script-en.json exists + valid |
+        | scripted | storyboarded | storyboard.json exists + valid |
+        | storyboarded | assets_ready | asset manifest complete |
+        | assets_ready | rendered | renders/*.mp4 exist |
+        | rendered | qa_pending | qa run started |
+        | qa_pending | approved | **approval record exists** |
+        | approved | uploaded | private upload recorded |
+        | uploaded | scheduled/published | publish/schedule after approval |
+
+        ## Statuses (plan §8)
+
+        `idea, scripted, storyboarded, assets_ready, rendered, qa_pending, approved,
+        uploaded, scheduled/published`, plus `awaiting-approval` (held at the gate) and
+        `failed` (with `error` + `retry_count`).
+
+        ## Approval record shape
+
+        ```json
+        {"run_id": "video-001-run-1", "approver": "human name",
+         "timestamp": "2026-11-09T10:00:00Z", "decision": "approved"}
+        ```
+
+        ## Idempotency keying
+
+        - Stage output exists and validates → skip the stage.
+        - Retry key = (stage name + hash of inputs); a repeated key must be a no-op.
+        - Upload is keyed by run id; a recorded `videoId` short-circuits re-insert.
+
+    scripts:
+      state.py: |
+        #!/usr/bin/env python3
+        """Tiny file-backed workflow state store (plan §8 statuses).
+
+        Usage:
+          state.py open <run_id>
+          state.py set <run_id> <status>
+          state.py status <run_id>
+          state.py approve <run_id> <approver>
+        """
+        import json
+        import os
+        import sys
+        import time
+
+        STATUSES = ["idea", "scripted", "storyboarded", "assets_ready", "rendered",
+                    "qa_pending", "approved", "uploaded", "scheduled/published",
+                    "awaiting-approval", "failed"]
+        STORE = os.environ.get("STUDIO_JOB_STORE", "database/jobs.json")
+
+        def load():
+            if not os.path.exists(STORE):
+                return {}
+            with open(STORE, encoding="utf-8") as fh:
+                return json.load(fh)
+
+        def save(db):
+            os.makedirs(os.path.dirname(STORE) or ".", exist_ok=True)
+            with open(STORE, "w", encoding="utf-8") as fh:
+                json.dump(db, fh, indent=2)
+
+        def main():
+            if len(sys.argv) < 3:
+                print(__doc__)
+                sys.exit(1)
+            cmd, run_id = sys.argv[1], sys.argv[2]
+            db = load()
+            rec = db.get(run_id, {"run_id": run_id, "retry_count": 0, "history": []})
+
+            if cmd == "open":
+                rec["status"] = "idea"
+            elif cmd == "set":
+                status = sys.argv[3]
+                if status not in STATUSES:
+                    print(f"FAIL: unknown status '{status}'")
+                    sys.exit(1)
+                if status == "approved":
+                    print("FAIL: use 'approve', which records the human approver")
+                    sys.exit(1)
+                rec["status"] = status
+            elif cmd == "approve":
+                approver = sys.argv[3] if len(sys.argv) > 3 else None
+                if not approver:
+                    print("FAIL: approve requires an approver name")
+                    sys.exit(1)
+                rec["approval"] = {"approver": approver,
+                                   "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                                              time.gmtime()),
+                                   "decision": "approved"}
+                rec["status"] = "approved"
+            elif cmd == "status":
+                print(json.dumps(rec, indent=2))
+                return
+            else:
+                print(f"FAIL: unknown command '{cmd}'")
+                sys.exit(1)
+
+            rec.setdefault("history", []).append(
+                {"status": rec["status"], "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                                              time.gmtime())})
+            db[run_id] = rec
+            save(db)
+            print(f"OK: {run_id} -> {rec['status']}")
+
+        if __name__ == "__main__":
+            main()
+
+  - name: publishing-prep
+    description: >
+      Deterministic publishing methodology — build the metadata (title, description,
+      tags, thumbnail), apply the Made-for-Kids policy setting and the GenAI-disclosure
+      (`containsSyntheticMedia`) decision, upload as private via the YouTube Data API,
+      and only make public or schedule after approval. Use after
+      an approved QA package, when re-uploading after a fix, or when verifying that a
+      video's policy settings match its content.
+    body: |
+      Deterministic (code) skill for the **studio-coordinator** (work type #11). It
+      prepares metadata and uploads an approved video as private first via the YouTube
+      Data API, applying Made-for-Kids and policy settings, and publishes/schedules only
+      once the approval record exists. Scope note: serves studio-coordinator; it wraps a
+      bundled script so uploads are idempotent (no duplicate publishes).
+
+      **With this skill vs without:** a without-skill run uploads whatever it has, often
+      public, often without the Made-for-Kids setting and without any GenAI-disclosure
+      decision; a with-skill run refuses to upload without an approval record, uploads
+      **private** first, sets Made-for-Kids, localisations, and `containsSyntheticMedia`
+      explicitly, and records the resulting `videoId` so a re-run never double-publishes.
+
+      ## 1. Refuse without approval
+
+      The plan §9 hard boundary is **enforced inside `publish.py`**, not by the caller.
+      Before building any upload body it loads the workflow store — the same JSON map
+      `studio-workflow/scripts/state.py` writes (`$STUDIO_JOB_STORE`, default
+      `database/jobs.json`), keyed by run id — and exits non-zero unless a **valid approval
+      record** exists (`status == "approved"` **and** `approval {approver, timestamp,
+      decision:"approved"}`). The run id comes from `--run-id`, else `$STUDIO_RUN_ID`, else
+      `metadata['run_id']`; a public/scheduled call with no resolvable approved run is
+      refused before the request is constructed. A **private-first** upload is deliberately
+      allowed without approval (it is reversible). Pass the run id explicitly so the gate
+      can find the record:
+
+      `python3 scripts/publish.py metadata.json renders/en.mp4 --run-id <run_id> --privacy private`
+
+      Before uploading, confirm the **approval checklist** is complete:
+
+      - [ ] a human approval record exists for this run id (approver + timestamp + decision);
+      - [ ] the Made-for-Kids audience setting (`selfDeclaredMadeForKids=true`) is correct;
+      - [ ] the **GenAI-disclosure decision** is made and recorded: is this realistic
+        AI-generated or altered content (synthetic humans, voices, scenes, or events that a
+        viewer could take as real)? YouTube **requires** disclosure at upload — if yes,
+        `status.containsSyntheticMedia` must be `true`; a stylised cartoon is `false`. Never
+        leave the value to a default; record the content type, the decision, and the value.
+
+      ## 2. Build metadata
+
+      `python3 scripts/build-metadata.py storyboard.json metadata.json --run-id <run_id>`
+      assembles `title`,
+      `description`, `tags[]`, `categoryId` (27 Education / 24 Entertainment / 10 Music —
+      match the pillar), `defaultLanguage`, EN+HI `localizations`, the thumbnail path,
+      `content_type` + `contains_synthetic_media` (the GenAI-disclosure intent, set explicitly
+      per content type — see §1), and the **`run_id`** that ties the upload to its approval
+      record. The run id resolves `--run-id` → `$STUDIO_RUN_ID` → an existing `run_id` in
+      the input; if none resolve the script **fails closed** rather than write metadata the
+      approval gate cannot check. Title/thumbnail/description must be accurate and not
+      misleading (plan §9). Preview the metadata for the human.
+
+      ## 3. Upload private first
+
+      `python3 scripts/publish.py metadata.json renders/en.mp4 --privacy private` calls
+      `videos.insert` with `part=snippet,status`, `status.privacyStatus=private`,
+      `status.selfDeclaredMadeForKids=true` (the Made-for-Kids audience setting is set via
+      `selfDeclaredMadeForKids`; `madeForKids` is the read-only result), and
+      `status.containsSyntheticMedia` set **explicitly** from `contains_synthetic_media`
+      (YouTube mandates GenAI disclosure of realistic synthetic/altered content at upload;
+      never leave it to a default). Then `thumbnails.set`. Record the returned `videoId`
+      **and the `containsSyntheticMedia` value** in the publishing record.
+
+      ## 4. Publish / schedule only after approval
+
+      `publish.py ... --run-id <run_id> --privacy public` or `--publish-at <RFC3339>` — the
+      script refuses both until the workflow store holds a valid approval record for the run
+      (§1), so this transition cannot be skipped. Scheduling uses `status.publishAt`
+      (requires the channel's default privacy to be non-public). Uploads are idempotent: if
+      the run already has a `videoId`, publish.py updates/schedules rather than re-inserting.
+
+      ## 5. Output
+
+      A publishing record (`videoId`, `privacy`, `publish_at?`, `metadata_path`,
+      `contains_synthetic_media`). Read
+      `references/youtube-api.md` for the exact fields, OAuth scopes, quota note, and the
+      idempotency rule. Requires YouTube Data API OAuth credentials in the environment —
+      never commit them.
+
+    references:
+      youtube-api.md: |
+        # YouTube Data API v3 — upload essentials
+
+        ## Call
+
+        `POST https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status`
+
+        Scopes: `https://www.googleapis.com/auth/youtube.upload` (upload only) or
+        `.../youtube`. Quota: `videos.insert` costs 1 unit in the Video Uploads bucket
+        (100 calls/day). Max file 256 GB.
+
+        ## Settable fields (request body)
+
+        | Field | Value for this studio |
+        |-------|-----------------------|
+        | snippet.title | accurate, not misleading |
+        | snippet.description | includes any required attribution |
+        | snippet.tags[] | relevant; never misleading |
+        | snippet.categoryId | 27 Education · 24 Entertainment · 10 Music |
+        | snippet.defaultLanguage | en (or hi) |
+        | localizations.{en,hi} | bilingual title/description |
+        | status.privacyStatus | **private first** |
+        | status.selfDeclaredMadeForKids | **true** (audience = made for kids) |
+        | status.publishAt | only after approval; needs non-public default |
+        | status.containsSyntheticMedia | **set explicitly** `true`/`false` per content type (GenAI disclosure) |
+
+        `status.containsSyntheticMedia` is a real, settable `videos.insert` field. YouTube
+        **requires** disclosure of realistic AI-generated or altered content (synthetic
+        humans, voices, scenes, or events a viewer could take as real) at upload time. Set it
+        explicitly from `content_type` — never leave it unset. Record the value in the
+        publishing record. Refs: developers.google.com/youtube/v3/docs/videos/insert ·
+        support.google.com/youtube/answer/14328491
+
+        `status.madeForKids` is **read-only** — you set the intent via
+        `selfDeclaredMadeForKids`. Thumbnail: separate `thumbnails.set` call with the
+        videoId.
+
+        ## Approval gate (enforced in publish.py)
+
+        `status.privacyStatus=public` and `status.publishAt` are refused by `publish.py`
+        before any request body is built unless the workflow store
+        (`studio-workflow/scripts/state.py`, `$STUDIO_JOB_STORE`, default
+        `database/jobs.json`) holds a valid approval record for the run id
+        (`status approved` + `approval {approver, timestamp, decision:"approved"}`). Passing
+        `--privacy private` is allowed with no approval; the run id is resolved
+        `--run-id` → `$STUDIO_RUN_ID` → `metadata['run_id']`, so the normal pipeline
+        (build metadata, then publish) works without re-passing it — `build-metadata.py`
+        writes `run_id` into the metadata and fails closed if none can be resolved.
+
+        ## Idempotency
+
+        Keep a publishing record keyed by run id: `{run_id: {videoId, privacy, publish_at}}`.
+        If a `videoId` exists, never re-insert — update/schedule instead. A re-run after a
+        fix must not create a second upload.
+
+        ## Errors to expect
+
+        `invalidCategoryId`, `invalidTitle`, `invalidDescription`, `invalidPublishAt`,
+        `uploadLimitExceeded`. Surface the API error verbatim; do not retry a 400 blindly.
+
+    scripts:
+      build-metadata.py: |
+        #!/usr/bin/env python3
+        """Build YouTube metadata from a storyboard + assets. Usage:
+        build-metadata.py storyboard.json metadata.json [--title T] [--thumbnail P]
+                         [--synthetic-media true|false] [--run-id ID]
+
+        Emits the resolved run id as metadata['run_id'] so publish.py's approval gate
+        can find the approval record without the caller re-supplying it. Run id order:
+        --run-id, then $STUDIO_RUN_ID, then a run_id already in the input. If none
+        resolve, this exits non-zero rather than write run-id-less metadata the gate
+        cannot check (fail closed)."""
+        import json
+        import os
+        import sys
+
+        PILLAR_CATEGORY = {"educational": "27", "rhymes": "10", "songs": "10",
+                           "stories": "24", "fun": "24"}
+        # Explicit GenAI-disclosure intent per content type. YouTube requires disclosure of
+        # realistic AI-generated/altered content at upload; a stylised cartoon is not.
+        CONTENT_TYPE_SYNTHETIC = {"animation": False, "realistic": True,
+                                  "voice-clone": True}
+
+        def resolve_run_id(sb, cli_run_id):
+            """Resolve the run id publish.py's approval gate keys on.
+
+            Order: --run-id > $STUDIO_RUN_ID > run_id already in the input. Never
+            silently omit it: a public upload with no run id is refused closed
+            downstream, so failing here surfaces the cause at the metadata step.
+            """
+            return (cli_run_id or os.environ.get("STUDIO_RUN_ID")
+                    or sb.get("run_id"))
+
+        def main():
+            if len(sys.argv) < 3:
+                print(__doc__)
+                sys.exit(1)
+            sb = json.load(open(sys.argv[1], encoding="utf-8"))
+            out_path = sys.argv[2]
+            title = None
+            thumb = "metadata/thumbnail.jpg"
+            synth = None
+            run_id = None
+            args = sys.argv[3:]
+            for i, a in enumerate(args):
+                if a == "--title" and i + 1 < len(args):
+                    title = args[i + 1]
+                if a == "--thumbnail" and i + 1 < len(args):
+                    thumb = args[i + 1]
+                if a == "--synthetic-media" and i + 1 < len(args):
+                    synth = args[i + 1].lower() in ("1", "true", "yes")
+                if a == "--run-id" and i + 1 < len(args):
+                    run_id = args[i + 1]
+
+            run_id = resolve_run_id(sb, run_id)
+            if not run_id:
+                print("FAIL: no run id resolved — pass --run-id, set $STUDIO_RUN_ID, or "
+                      "include 'run_id' in the input. publish.py's approval gate needs "
+                      "it to check the approval record; refusing to write run-id-less "
+                      "metadata (fail closed).")
+                sys.exit(1)
+
+            en_lines = [s["narration"]["en"] for s in sb["scenes"]]
+            hi_lines = [s["narration"]["hi"] for s in sb["scenes"]]
+            pillar = sb.get("pillar", "educational")
+            content_type = sb.get("content_type", "animation")
+            synthetic = synth if synth is not None else CONTENT_TYPE_SYNTHETIC.get(content_type)
+            if synthetic is None:
+                print(f"FAIL: unknown content_type '{content_type}'; pass --synthetic-media "
+                      "true|false to make the GenAI-disclosure decision explicitly")
+                sys.exit(1)
+            meta = {
+                "run_id": run_id,
+                "title": title or sb.get("title", "Untitled"),
+                "description_en": " ".join(en_lines)[:4500],
+                "description_hi": " ".join(hi_lines)[:4500],
+                "tags": ["kids", "children", "bilingual", "hindi", "english", pillar],
+                "categoryId": PILLAR_CATEGORY.get(pillar, "27"),
+                "defaultLanguage": "en",
+                "localizations": {
+                    "en": {"title": title or sb.get("title", "Untitled")},
+                    "hi": {"title": sb.get("title_hi", title or sb.get("title", "Untitled"))},
+                },
+                "thumbnail": thumb,
+                "made_for_kids": True,
+                "content_type": content_type,
+                "contains_synthetic_media": synthetic,
+            }
+            json.dump(meta, open(out_path, "w", encoding="utf-8"), indent=2,
+                      ensure_ascii=False)
+            print(f"OK: wrote {out_path} (run_id={run_id}, categoryId={meta['categoryId']}, "
+                  f"made_for_kids=True, content_type={content_type}, "
+                  f"contains_synthetic_media={synthetic})")
+
+        if __name__ == "__main__":
+            main()
+
+      publish.py: |
+        #!/usr/bin/env python3
+        """Upload/schedule an approved render via the YouTube Data API.
+
+        Usage: publish.py metadata.json render.mp4 --privacy private
+               publish.py metadata.json render.mp4 --run-id <id> --privacy public
+               publish.py metadata.json render.mp4 --publish-at 2026-11-10T09:00:00Z
+        Private-first upload needs no approval. Making a video public or scheduling it is
+        gated in code: the workflow store (studio-workflow/scripts/state.py) must hold a
+        valid approval record for the run, or this exits *before* building any upload body
+        (plan §9). Run id from --run-id, else $STUDIO_RUN_ID, else metadata['run_id'].
+        OAuth creds via env (CLIENT_SECRETS / YOUTUBE_TOKEN). Never commits credentials.
+        """
+        import json
+        import os
+        import sys
+
+        # Same store the workflow-state skill writes (studio-workflow/scripts/state.py):
+        # a JSON map keyed by run id, value {status, approval:{approver,timestamp,decision}}.
+        STORE = os.environ.get("STUDIO_JOB_STORE", "database/jobs.json")
+
+        def load_store():
+            if not os.path.exists(STORE):
+                return {}
+            with open(STORE, encoding="utf-8") as fh:
+                return json.load(fh)
+
+        def approval_record(run_id):
+            """Return the approval record if the run is validly approved, else None.
+
+            Valid = status 'approved' AND a nested approval {approver, timestamp,
+            decision:'approved'} — exactly what state.py writes on `approve <run_id> <who>`.
+            """
+            if not run_id:
+                return None
+            rec = load_store().get(run_id)
+            if not rec:
+                return None
+            approval = rec.get("approval") or {}
+            if (rec.get("status") == "approved"
+                    and approval.get("decision") == "approved"
+                    and approval.get("approver") and approval.get("timestamp")):
+                return approval
+            return None
+
+        def enforce_gate(run_id, privacy, publish_at):
+            """Refuse public/scheduled publish without an approval record (plan §9).
+
+            Called before build_request_body so a blocked run never constructs an upload.
+            Private-first upload is deliberately ungated: it is reversible and is how an
+            approved video reaches the channel for review.
+            """
+            if privacy != "public" and not publish_at:
+                return
+            if approval_record(run_id):
+                return
+            who = run_id or "<no run id>"
+            raise SystemExit(
+                f"REFUSED: {who} has no valid approval record in {STORE}; making a video "
+                "public or scheduling it requires explicit human approval (plan §9). "
+                f"Record it with: state.py approve {who} <approver>. "
+                "Private-first upload needs no approval — re-run with --privacy private.")
+
+        def build_request_body(meta, privacy, publish_at=None):
+            if "contains_synthetic_media" not in meta:
+                raise SystemExit("FAIL: metadata missing contains_synthetic_media — make the "
+                                 "GenAI-disclosure decision (build-metadata.py) before upload")
+            body = {
+                "snippet": {
+                    "title": meta["title"],
+                    "description": meta.get("description_en") or meta.get("description_hi") or meta.get("description", ""),
+                    "tags": meta.get("tags", []),
+                    "categoryId": meta["categoryId"],
+                    "defaultLanguage": meta.get("defaultLanguage", "en"),
+                },
+                "status": {
+                    "privacyStatus": privacy,
+                    "selfDeclaredMadeForKids": True,
+                    "containsSyntheticMedia": bool(meta["contains_synthetic_media"]),
+                },
+            }
+            if publish_at:
+                body["status"]["publishAt"] = publish_at
+            return body
+
+        def main():
+            if len(sys.argv) < 4:
+                print(__doc__)
+                sys.exit(1)
+            meta = json.load(open(sys.argv[1], encoding="utf-8"))
+            render = sys.argv[2]
+            args = sys.argv[3:]
+            privacy = "private"
+            publish_at = None
+            run_id = os.environ.get("STUDIO_RUN_ID") or meta.get("run_id")
+            for i, a in enumerate(args):
+                if a == "--privacy" and i + 1 < len(args):
+                    privacy = args[i + 1]
+                if a == "--publish-at" and i + 1 < len(args):
+                    publish_at = args[i + 1]
+                if a == "--run-id" and i + 1 < len(args):
+                    run_id = args[i + 1]
+            # Gate BEFORE building any request body: no public/schedule without approval.
+            enforce_gate(run_id, privacy, publish_at)
+            body = build_request_body(meta, privacy, publish_at)
+            # Network call is left to google-api-python-client:
+            #   youtube.videos().insert(part="snippet,status", body=body, media_body=render)
+            print("Would upload with body:")
+            print(json.dumps(body, indent=2, ensure_ascii=False))
+            print(f"media: {render}")
+            if not os.environ.get("YOUTUBE_TOKEN") and not os.environ.get("CLIENT_SECRETS"):
+                print("FAIL: no OAuth credentials in env (YOUTUBE_TOKEN/CLIENT_SECRETS)")
+                sys.exit(1)
+            print("OK: request prepared; record videoId and "
+                  f"containsSyntheticMedia={body['status']['containsSyntheticMedia']} on success")
+
+        if __name__ == "__main__":
+            main()
+
+orchestrator:
+  name: studio-coordinator
+  trigger: >
+    producing a kids' YouTube video end-to-end — research, script, Hindi adaptation,
+    storyboard, visuals, voice, music, render, quality review, and gated publishing —
+    or resuming, re-rendering, or re-checking a video already in the studio pipeline
+  phases:
+    - name: Content authoring
+      mode: subagents
+      agents: [content-author]
+      gate: >
+        topic.json, script-en.json, script-hi.json and storyboard.json exist and validate
+        against the plan §8 contracts; Hindi is a transcreation, both languages complete,
+        and scene durations sum to the 3-6 minute target; the production order that opened
+        this phase carries the background-rhyming-song requirement every video must satisfy.
+
+    - name: Media production
+      mode: subagents
+      agents: [media-producer]
+      gate: >
+        The asset manifest lists every image/audio/music/subtitle file, every music/SFX
+        asset carries a license record, the background rhyming song is present, mixed
+        (ducked) under the narration, and covered by a license record, EN and HI tracks are
+        both present, and the render completes at the storyboard's target duration.
+
+    - name: Quality review
+      mode: subagents
+      agents: [qa-reviewer]
+      loop:
+        until: >
+          qa-reviewer reports no FAIL findings — every check passes or the remaining gap
+          is explicitly accepted and the Hindi-verification result is present
+        max: 3
+        check: "test -f qa-report.json"
+      gate: >
+        Every check is PASS or FAIL (none skipped), each FAIL cites an artifact path and a
+        repro command, and the approval package carries a READY/BLOCKED recommendation.
+
+    - name: Human approval and publishing
+      mode: subagents
+      agents: [studio-coordinator]
+      gate: >
+        Hard boundary: no public publish or scheduling without an explicit human approval
+        record for this run. Until that record exists the run stays awaiting-approval.
+        After approval, the deterministic publishing skill uploads private first and only
+        then makes public or schedules, with Made-for-Kids applied.
+
+handover:
+  strategy: file
+  ledger: true

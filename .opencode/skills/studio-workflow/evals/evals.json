@@ -1,0 +1,11 @@
+{
+  "skill": "studio-workflow",
+  "description": "Workflow-state and task-queue methodology for the studio orchestrator — opening runs, tracking stage state, idempotent retries, and holding the human approval gate closed until an explicit approval record exists. Use when driving a video through the pipeline, when resuming an interrupted run, when a stage must be retried without duplicating work, or when deciding whether publish is allowed.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke studio-workflow"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke studio-workflow (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

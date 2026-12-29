@@ -1,0 +1,19 @@
+# OS
+.DS_Store
+
+# Python env
+.venv/
+__pycache__/
+*.pyc
+
+# Local toolchains / models (large)
+integrations/
+
+# Generated artifacts (large)
+projects/
+exports/
+_fleet_prev/
+
+# Backups
+*.bak
+fleet.yaml.bak-*

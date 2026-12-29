@@ -1,0 +1,144 @@
+{
+  "_comment": "Studio workflow/job store. Written by studio-workflow/scripts/state.py; read by publishing-prep/scripts/publish.py to enforce the human-approval gate. Keyed by run id. Statuses (plan \u00a78): idea -> scripted -> storyboarded -> assets_ready -> rendered -> qa_pending -> approved -> uploaded -> scheduled/published. Override path with $STUDIO_JOB_STORE.",
+  "jobs": {},
+  "bibhuti-20261109T152348Z": {
+    "run_id": "bibhuti-20261109T152348Z",
+    "retry_count": 0,
+    "history": [
+      {
+        "status": "idea",
+        "ts": "2026-11-09T15:59:20Z"
+      },
+      {
+        "status": "scripted",
+        "ts": "2026-11-09T15:59:20Z"
+      },
+      {
+        "status": "storyboarded",
+        "ts": "2026-11-09T15:59:20Z"
+      },
+      {
+        "status": "assets_ready",
+        "ts": "2026-11-09T15:59:20Z"
+      },
+      {
+        "status": "rendered",
+        "ts": "2026-11-09T15:59:20Z"
+      },
+      {
+        "status": "qa_pending",
+        "ts": "2026-11-09T15:59:20Z"
+      },
+      {
+        "status": "awaiting-approval",
+        "ts": "2026-11-09T15:59:28Z"
+      },
+      {
+        "status": "approved",
+        "ts": "2026-11-09T16:02:38Z"
+      },
+      {
+        "status": "uploaded",
+        "ts": "2026-11-09T16:31:15Z"
+      },
+      {
+        "status": "scheduled/published",
+        "ts": "2026-11-09T16:44:26Z"
+      },
+      {
+        "status": "scheduled/published",
+        "ts": "2026-11-09T17:29:22Z"
+      }
+    ],
+    "status": "scheduled/published",
+    "approval": {
+      "approver": "bibhuti",
+      "timestamp": "2026-11-09T16:02:38Z",
+      "decision": "approved"
+    }
+  },
+  "bibhuti-20261121T210717Z": {
+    "run_id": "bibhuti-20261121T210717Z",
+    "retry_count": 0,
+    "history": [
+      {
+        "status": "idea",
+        "ts": "2026-11-21T21:07:26Z"
+      },
+      {
+        "status": "idea",
+        "ts": "2026-11-21T21:07:26Z"
+      },
+      {
+        "status": "scripted",
+        "ts": "2026-11-21T21:11:42Z"
+      },
+      {
+        "status": "storyboarded",
+        "ts": "2026-11-21T21:11:42Z"
+      },
+      {
+        "status": "assets_ready",
+        "ts": "2026-11-21T21:18:31Z"
+      },
+      {
+        "status": "rendered",
+        "ts": "2026-11-21T21:18:32Z"
+      },
+      {
+        "status": "qa_pending",
+        "ts": "2026-11-21T21:18:32Z"
+      },
+      {
+        "status": "failed",
+        "ts": "2026-11-21T21:25:31Z"
+      },
+      {
+        "status": "qa_pending",
+        "ts": "2026-11-21T21:25:37Z"
+      },
+      {
+        "status": "awaiting-approval",
+        "ts": "2026-11-21T21:36:16Z"
+      },
+      {
+        "status": "approved",
+        "ts": "2026-11-22T06:02:31Z"
+      },
+      {
+        "status": "uploaded",
+        "ts": "2026-11-22T06:03:51Z"
+      },
+      {
+        "status": "scheduled/published",
+        "ts": "2026-11-22T06:03:51Z"
+      }
+    ],
+    "status": "scheduled/published",
+    "approval": {
+      "approver": "bibhuti",
+      "timestamp": "2026-11-22T06:02:31Z",
+      "decision": "approved"
+    }
+  },
+  "bibhuti-20261202T150912Z": {
+    "run_id": "bibhuti-20261202T150912Z",
+    "retry_count": 0,
+    "history": [
+      {
+        "status": "approved",
+        "ts": "2026-12-02T15:32:45Z"
+      },
+      {
+        "status": "uploaded",
+        "ts": "2026-12-02T15:34:41Z"
+      }
+    ],
+    "approval": {
+      "approver": "bibhuti",
+      "timestamp": "2026-12-02T15:32:45Z",
+      "decision": "approved"
+    },
+    "status": "uploaded"
+  }
+}

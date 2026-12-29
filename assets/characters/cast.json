@@ -1,0 +1,53 @@
+{
+  "style": {
+    "id": "stylized-3d-2d-fx-hybrid",
+    "positive_suffix": "stylized 3D animated feature film still, soft global illumination, warm golden-hour rim light, velvety tactile textures, gentle shallow depth of field, rounded cute proportions, kid-safe ages 2-6, 16:9 widescreen",
+    "negative": "photorealistic, uncanny valley, scary, dark, gritty, horror, deformed limbs, extra fingers, extra wings, blurry, low quality, text, watermark, logo, signature, harsh shadows, ugly, distorted face, flat 2D vector only"
+  },
+  "characters": {
+    "zuzu": {
+      "name_en": "Zuzu",
+      "name_hi": "ज़ुज़ू",
+      "seed": 4201,
+      "signature_colour": "#A98BEB",
+      "reference": "assets/characters/zuzu/style-ref-001.jpg",
+      "prompt": "cute small round baby dragon named Zuzu, lavender scaly soft skin (#A98BEB), soft pink belly, tiny rounded glowing wings, small rounded cream horns, large expressive shiny eyes, friendly smiling rounded snout, short rounded paws"
+    },
+    "tiko": {
+      "name_en": "Tiko",
+      "name_hi": "टिको",
+      "seed": 4202,
+      "signature_colour": "#FF9A3C",
+      "reference": null,
+      "prompt": "cute small round baby tiger cub named Tiko, soft orange fur (#FF9A3C) with dark soft-edged stripes, round fluffy cheeks, small paws, large expressive shiny eyes, playful friendly grin, compact rounded body"
+    },
+    "bobo": {
+      "name_en": "Bobo",
+      "name_hi": "बोबो",
+      "seed": 4301,
+      "signature_colour": "#6EC5F5",
+      "reference": "assets/characters/bobo/ref-001.png",
+      "cutout": "assets/characters/bobo/cutout-001.png",
+      "character_json": "assets/characters/bobo/character.json",
+      "added": "video-004 (run bibhuti-20261225T145020Z, content-author) — new WonderTales anchor for the live-cartoon episode; style reference + RGBA cutout locked by media-producer (SDXL seed 4301 + deterministic fur palette remap to #6EC5F5)",
+      "prompt": "cute small round puppy named Bobo, soft sky-blue fur (#6EC5F5), warm cream muzzle chest patch and paws, big floppy ears, short wagging tail, large expressive shiny eyes, happy playful grin, compact rounded body, velvety soft fur"
+    },
+    "ellie": {
+      "name_en": "Ellie",
+      "name_hi": "एली",
+      "seed": 4302,
+      "signature_colour": "#FF9FD2",
+      "reference": "assets/characters/ellie/ref-001.png",
+      "cutout": "assets/characters/ellie/cutout-001.png",
+      "character_json": "assets/characters/ellie/character.json",
+      "added": "video-004 (run bibhuti-20261225T145020Z, content-author) — new WonderTales anchor for the live-cartoon episode; style reference + RGBA cutout locked by media-producer (SDXL seed 4302)",
+      "prompt": "cute small round baby elephant named Ellie, soft pink skin (#FF9FD2), big floppy ears with mint-green (#70D6A5) inner ears, short curly trunk, large expressive shiny eyes, round tummy, tiny tail, gentle cheerful smile, compact rounded body"
+    }
+  },
+  "props": {
+    "timtim-star": {
+      "name_hi": "टिमटिम तारा",
+      "prompt": "small soft rounded five-point glowing star with a gentle sleepy smiling face, warm cream (#F4E8CE) with sunshine-yellow (#FFD166) soft glow"
+    }
+  }
+}

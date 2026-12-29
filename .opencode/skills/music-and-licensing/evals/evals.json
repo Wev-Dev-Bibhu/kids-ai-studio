@@ -1,0 +1,11 @@
+{
+  "skill": "music-and-licensing",
+  "description": "Methodology for producing the required background rhyming song locally and deterministically, selecting music/SFX under a license constraint, mixing the song as a ducked bed under the narration, and recording the license for every asset used. Use when a video needs its required background rhyming song, when a storyboard scene needs music/effects, when a \"royalty-free\" claim has no license evidence, or when auditing the license records of a render.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke music-and-licensing"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke music-and-licensing (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

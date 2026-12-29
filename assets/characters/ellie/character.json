@@ -1,0 +1,35 @@
+{
+  "name": "Ellie",
+  "name_hi": "एली",
+  "species": "baby elephant (anthropomorphic)",
+  "age": "baby",
+  "personality": "gentle, happy, curious, giggly",
+  "gender": "feminine (grammatical: हथनी)",
+  "palette": [
+    "#FF9FD2",
+    "#70D6A5"
+  ],
+  "silhouette_notes": "small round baby elephant, soft pink skin (#FF9FD2), big floppy ears, short curly trunk, round tummy, tiny tail, large shiny eyes, compact rounded body",
+  "references": [
+    "ref-001.png",
+    "cutout-001.png"
+  ],
+  "version": 1,
+  "originality_note": "Fully original pink baby-elephant design created for WonderTales World; not modelled on any existing character, mascot or trademark.",
+  "recipe": {
+    "model": "DreamShaperXL_Lightning-SFW.safetensors",
+    "seed": 4302,
+    "lora": null,
+    "steps": 6,
+    "cfg": 2.0,
+    "size": [
+      768,
+      768
+    ],
+    "positive_prompt": "stylized 3D animated feature film still, soft global illumination, warm golden-hour rim light, velvety tactile textures, gentle shallow depth of field, rounded cute proportions, kid-safe ages 2-6, pink elephant, cute small round 3D cartoon baby elephant named Ellie, bright pink colored skin all over her body, big floppy ears with mint-green inner ears, short curly trunk, large shiny expressive eyes with long lashes, round tummy, gentle cheerful smile, compact rounded body, full body character portrait facing the viewer, sitting, plain solid soft lavender purple studio background, no scenery",
+    "negative_prompt": "photorealistic, uncanny valley, scary, dark, gritty, horror, deformed limbs, extra fingers, blurry, low quality, text, watermark, logo, signature, harsh shadows, ugly, distorted face, flat 2D vector only, green skin, gray skin, grey skin, white elephant, brown skin, pink background, forest, trees, scenery, cropped body, multiple characters",
+    "postprocess": "none",
+    "background_key": "rembg u2net (local, onnxruntime) via scripts/build_characters.py",
+    "reference_command": "python3 projects/video-004/scripts/build_characters.py"
+  }
+}

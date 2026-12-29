@@ -1,0 +1,11 @@
+{
+  "skill": "video-assembly",
+  "description": "Deterministic FFmpeg pipeline for assembling scenes, EN/HI narration, licensed music, subtitles, and transitions into an MP4 using reusable templates. Use when all assets for a storyboard are present, when re-rendering after a fix, or when audio mixing and subtitle burn-in need to be reproduced exactly.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke video-assembly"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke video-assembly (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

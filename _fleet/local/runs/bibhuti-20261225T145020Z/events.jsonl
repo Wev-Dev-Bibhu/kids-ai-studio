@@ -1,0 +1,12 @@
+{"ts":"2026-12-25T14:50:20Z","run_id":"bibhuti-20261225T145020Z","event":"run_start","agent":"","detail":""}
+{"ts":"2026-12-25T14:50:20Z","run_id":"bibhuti-20261225T145020Z","event":"phase_start","agent":"","detail":"phase 0 - context check + production order"}
+{"ts":"2026-12-25T14:51:02Z","run_id":"bibhuti-20261225T145020Z","event":"phase_start","agent":"","detail":"phase 1 - content authoring"}
+{"ts":"2026-12-25T14:51:02Z","run_id":"bibhuti-20261225T145020Z","event":"invoke_agent","agent":"content-author","detail":""}
+{"ts":"2026-12-25T14:58:43Z","run_id":"bibhuti-20261225T145020Z","event":"phase_start","agent":"","detail":"phase 2 - media production"}
+{"ts":"2026-12-25T14:58:43Z","run_id":"bibhuti-20261225T145020Z","event":"invoke_agent","agent":"media-producer","detail":""}
+{"ts":"2026-12-25T14:59:06Z","run_id":"bibhuti-20261225T145020Z","event":"invoke_agent","agent":"media-producer","detail":""}
+{"ts":"2026-12-25T16:26:18Z","run_id":"bibhuti-20261225T145020Z","event":"phase_start","agent":"","detail":"phase 3 - quality review"}
+{"ts":"2026-12-25T16:26:19Z","run_id":"bibhuti-20261225T145020Z","event":"invoke_agent","agent":"qa-reviewer","detail":""}
+{"ts":"2026-12-25T16:37:02Z","run_id":"bibhuti-20261225T145020Z","event":"phase_start","agent":"","detail":"phase 4 - human approval gate (awaiting human)"}
+{"ts":"2026-12-25T16:37:02Z","run_id":"bibhuti-20261225T145020Z","event":"gate_check","agent":"agent=studio-coordinator","detail":"test -f projects/video-004/qa-report.json exit 0; verdict pass-with-findings; 0 FAIL; recommendation READY; gate closed awaiting human"}
+{"ts":"2026-12-25T16:37:08Z","run_id":"bibhuti-20261225T145020Z","event":"phase_complete","agent":"","detail":"phase 1-3 verified; phase 4 awaiting human approval (gate closed)"}

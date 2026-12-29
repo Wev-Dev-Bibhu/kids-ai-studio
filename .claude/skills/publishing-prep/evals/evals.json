@@ -1,0 +1,11 @@
+{
+  "skill": "publishing-prep",
+  "description": "Deterministic publishing methodology — build the metadata (title, description, tags, thumbnail), apply the Made-for-Kids policy setting and the GenAI-disclosure (`containsSyntheticMedia`) decision, upload as private via the YouTube Data API, and only make public or schedule after approval. Use after an approved QA package, when re-uploading after a fix, or when verifying that a video's policy settings match its content.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke publishing-prep"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke publishing-prep (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

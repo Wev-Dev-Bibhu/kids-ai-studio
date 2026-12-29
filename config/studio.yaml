@@ -1,0 +1,54 @@
+# kids-ai-studio configuration
+# Local-first. External services only where necessary (plan §5).
+
+studio:
+  name: "kids-ai-studio"
+  languages: [en, hi]
+  audience_ages: [2, 6]
+  main_video_seconds: [180, 360]   # 3-6 min (plan §2)
+  short_seconds: [20, 40]          # 20-40 s  (plan §2)
+
+store:
+  # Job/workflow state store. Overridable with $STUDIO_JOB_STORE.
+  # Relative paths resolve from the directory you run the orchestrator in.
+  job_store: database/jobs.json
+
+# Local tool adapters — options, not pinned binaries (verify what's installed).
+integrations:
+  llm:
+    options: [mlx-lm, ollama]      # ideas, scripts, translation, planning
+  image:
+    tool: comfyui                  # local-only; fallback disabled once installed
+    mode: local-only
+  visual_style:
+    id: "stylized-3d-2d-fx-hybrid"
+    reference: "assets/characters/zuzu/style-ref-001.jpg"
+    guide: "assets/style-guide.md"
+    fx_layer: "hand-drawn 2D cartoon overlays (sparkles, puffs, swirls, blush)"
+  tts:
+    tool: kokoro-onnx              # local neural TTS (integrations/tts/.venv + models/kokoro/)
+    voices:
+      en: "af_heart"               # warm storyteller; options: af_heart | af_bella | af_sky | bf_emma
+      hi: "hf_alpha"               # warm Hindi storyteller; options: hf_alpha | hf_beta | hm_omega | hm_psi
+    spoken_onomatopoeia: false     # never have narrator read SFX words ("Boing", "Splash", etc.)
+  sfx:
+    tool: cartoon_sfx              # integrations/tts/cartoon_sfx.py (original, royalty-free)
+    require_license_record: true
+  asr:
+    tool: whisper.cpp              # narration-vs-script verification
+  video:
+    tool: ffmpeg                   # deterministic render
+    burn_subtitles: false          # keep videos clean; export .srt sidecar only (no burned-in band)
+    i2v_model: "ltxv-2b-0.9.8-distilled.safetensors"  # live motion via ComfyUI (integrations/comfyui/animate_i2v.py)
+  music:
+    require_license_record: true   # every asset needs a license record
+
+publishing:
+  youtube_api: true
+  default_privacy: private         # private-first; public only after approval
+  made_for_kids: true              # selfDeclaredMadeForKids
+  # containsSyntheticMedia is set per content type by publishing-prep (never default):
+  #   animation -> false, realistic / voice-clone -> true (plan §9 + YouTube GenAI policy)
+
+approval:
+  required_before_public: true     # hard gate (plan §9)

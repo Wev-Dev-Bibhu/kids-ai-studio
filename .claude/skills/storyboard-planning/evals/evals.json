@@ -1,0 +1,11 @@
+{
+  "skill": "storyboard-planning",
+  "description": "Methodology for splitting a script into timed scenes with duration, narration, characters, visual description, and transition — reusing characters and templates — producing storyboard.json to the plan §8 contract. Use when a script needs a storyboard, when scene durations drift from the 3-6 minute target, or when a producer needs a build-ready scene plan.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke storyboard-planning"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke storyboard-planning (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

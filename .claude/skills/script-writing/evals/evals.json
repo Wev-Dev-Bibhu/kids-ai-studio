@@ -1,0 +1,11 @@
+{
+  "skill": "script-writing",
+  "description": "Methodology for writing a short, child-friendly English master script (ages 2-6) with narration, dialogue, rhyme or moral structure, producing script-en.json. Use when a ranked topic needs a script, when rewriting for simpler language, when fixing a moral that reads as endorsing the bad behaviour, or when a script must be shortened to the 3-6 minute target.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke script-writing"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke script-writing (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

@@ -1,0 +1,11 @@
+{
+  "skill": "character-continuity",
+  "description": "Methodology for maintaining a channel character bible and reusable reference assets so the same character renders consistently across scenes and videos. Use when establishing a new character, when a character drifts between scenes, when reusing backgrounds, or when checking styling for trademark/derivative risk.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke character-continuity"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke character-continuity (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}

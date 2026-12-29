@@ -1,0 +1,11 @@
+{
+  "skill": "hindi-verification",
+  "description": "Focused verification of Hindi register, pronunciation, gendered forms, rhyme, and Devanagari transliteration for a kids' video — a top quality risk in this domain. Use when reviewing a bilingual render, when Hindi narration or subtitles must be checked against the script, or when deciding whether a Hindi passage is natural rather than literal.\n",
+  "should_trigger": [
+    "TODO: a request that must invoke hindi-verification"
+  ],
+  "should_not_trigger": [
+    "TODO: a nearby request that must NOT invoke hindi-verification (e.g. one belonging to another kids-ai-studio skill)"
+  ],
+  "cases": []
+}
