@@ -12,6 +12,7 @@ store:
   # Job/workflow state store. Overridable with $STUDIO_JOB_STORE.
   # Relative paths resolve from the directory you run the orchestrator in.
   job_store: database/jobs.json
+  workflow_format: "core/workflow/interactive-director-workflow.md"  # 7-step gated interactive director format
 
 # Local tool adapters — options, not pinned binaries (verify what's installed).
 integrations:
@@ -27,9 +28,11 @@ integrations:
     fx_layer: "hand-drawn 2D cartoon overlays (sparkles, puffs, swirls, blush)"
   tts:
     tool: kokoro-onnx              # local neural TTS (integrations/tts/.venv + models/kokoro/)
+    dialogue_mode: "multi_character"  # characters speak their own lines with distinct locked voices
+    dialogue_script: "integrations/tts/dialogue_synth.py"
     voices:
-      en: "af_heart"               # warm storyteller; options: af_heart | af_bella | af_sky | bf_emma
-      hi: "hf_alpha"               # warm Hindi storyteller; options: hf_alpha | hf_beta | hm_omega | hm_psi
+      en: "af_heart"               # default fallback only; prefer per-character voice_profile in character_registry.json
+      hi: "hf_alpha"               # options: hf_alpha | hf_beta | hm_omega | hm_psi
     spoken_onomatopoeia: false     # never have narrator read SFX words ("Boing", "Splash", etc.)
   sfx:
     tool: cartoon_sfx              # integrations/tts/cartoon_sfx.py (original, royalty-free)
@@ -39,7 +42,16 @@ integrations:
   video:
     tool: ffmpeg                   # deterministic render
     burn_subtitles: false          # keep videos clean; export .srt sidecar only (no burned-in band)
-    i2v_model: "ltxv-2b-0.9.8-distilled.safetensors"  # live motion via ComfyUI (integrations/comfyui/animate_i2v.py)
+    i2v_model: "ltxv-2b-0.9.8-distilled.safetensors"  # optional live I2V via ComfyUI
+  blender:
+    tool: blender                  # Blender 5.3.1 (native Apple Silicon)
+    character_registry: "config/character_registry.json"
+    render_realism: "config/render_realism.json"  # mandatory 14 realism rules for every video
+    scene_schema: "core/workflow/scene_contract.schema.json"
+    character_builder: "integrations/blender/character_builder.py"
+    emotion_timeline: "integrations/blender/emotion_timeline.py"
+    lipsync_adapter: "integrations/blender/lipsync_adapter.py"
+    scene_renderer: "integrations/blender/scene_renderer.py"
   music:
     require_license_record: true   # every asset needs a license record
 

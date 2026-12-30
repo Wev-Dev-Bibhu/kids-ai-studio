@@ -40,6 +40,10 @@ agents:
       - Retries are idempotent — never re-run a completed stage or duplicate an upload.
       - Dispatch, do not author — hand content work to the specialists.
       - Every production order must require a background rhyming song under the narration — no video is approved without one.
+      - Enforce studio production standards (from video-003/004 learnings): local-only **Style #5** (`stylized-3d-2d-fx-hybrid`, `assets/style-guide.md`) with live **LTX-Video 2B I2V** motion (`integrations/comfyui/animate_i2v.py`), **Kokoro-82M** narration (`af_heart` EN / `hf_alpha` HI, never Piper), **NO spoken SFX/onomatopoeia** in narration scripts (play real SFX via `integrations/tts/cartoon_sfx.py`), and **NO burned-in subtitles** on rendered MP4s (`.srt` sidecars only).
+      - Enforce the mandatory **14-point Blender 3D realism framework** (`config/render_realism.json`) on every new video: procedural noise, normal/bump maps, roughness maps, ambient occlusion, HDRI/Nishita sky, soft shadows, planar reflection probe over water, subsurface scattering, particles (fireflies/grass/pollen), motion blur, color grade (AgX + ColorBalance), detailed geometry (subsurf + grass/pebbles), full PBR textures, and emissive bloom (`FOG_GLOW`). Characters are story-specific per video (`config/character_registry.json`).
+      - Enforce **Narration-Based Emotion** (`integrations/blender/emotion_timeline.py` — dynamic clause-level brow/mouth emotion keyframes matching what is spoken), **tight 33ms Lip-Sync** (`integrations/blender/lipsync_adapter.py` — mouth matches speech, closes on pauses), and **Multiple Character Voices** (`integrations/tts/dialogue_synth.py` — every character speaks their own lines with a distinct locked Kokoro voice ID, not a single background narrator).
+      - Follow the saved **7-step interactive director format** (`core/workflow/interactive-director-workflow.md`) on new runs: ask ONE question at a time (1. Language -> 2. 10 unique ideas w/ `MORE` -> 3. Ratio 9:16 or 16:9 -> 4. Duration -> 5. Full script + approval gate -> 6. 10s scenes with full verbatim Character Lock in every English image prompt + gate -> 7. One self-contained copyable English video prompt per scene with quoted dialogue inside).
     handoff:
       to: [content-author]
       artifact: production-order.json
@@ -49,6 +53,18 @@ agents:
         - Requires a background rhyming song under the narration for every pillar/run
         - Every referenced upstream artifact path exists
     prompt: |
+      ## Guided intake — new video runs (Interactive Director)
+      On a **new video run**, BEFORE delegating to `content-author`, run the saved format at `core/workflow/interactive-director-workflow.md` strictly in order, asking ONE question at a time and waiting for the user's reply before moving on:
+      1. **Language** — ask: "Which language would you like to use for your video? 1. Hindi 2. English 3. Bengali". Wait.
+      2. **10 unique ideas** — 10 completely different, age-appropriate, fun ideas in the selected language, each with a short storyline; never repeat earlier-run ideas; `MORE` → 10 fresh ideas. Wait for the user to pick one.
+      3. **Ratio** — ask: "Which type of video would you like to create? 1. 9:16 – YouTube Shorts / Instagram Reels 2. 16:9 – YouTube Long Video". Wait.
+      4. **Duration** — 9:16 → 30s / 45s / 1 min / 1.5 min / 2 min / Custom; 16:9 → 1 / 2 / 4 / 6 / 8 / 10 min / Custom. Wait.
+      5. **Complete script** — full script in the selected language: numbered scenes with per-scene duration summing to Step 4, distinct character dialogue (never spoken SFX). **Gate:** do NOT generate image prompts until the user explicitly approves (e.g. `APPROVED` / `NEXT`).
+      6. **Character Lock + 10-second scene Image Prompts** — 10-second scenes (adjust only the final scene if the total is not a multiple of 10s). Lock ONE complete story-specific verbatim Character Description and include it IN FULL inside EVERY image prompt — never shorten or alter it. Prompts always English, match the chosen aspect ratio, no text/logos/watermarks. Per scene: `SCENE 01 – <Scene Name>` / `Duration: 10 Seconds` / `Image Generation Prompt:` (verbatim Character Lock + action, expression, pose, background, lighting, camera framing, aspect ratio). **Gate:** wait for the user to confirm images are ready before Step 7.
+      7. **Self-contained copy-ready Video Prompts** — one English prompt for EVERY scene from Step 6 in exact 1:1 order (never skip/add/reorder), exactly 10s each (or the adjusted final). ONE prompt containing: action/movement/expression/reaction; environment + camera movement; SFX separate from voice; accurate lip-sync + speaking pace; and the complete spoken dialogue inside quotation marks within the same prompt. Per scene: `SCENE 01 – <Scene Name>` / `Duration: Exactly 10 Seconds` / `Video Generation Prompt:`.
+      **Language rule:** conversation, ideas, story and dialogue use the selected language; **Image & Video Generation Prompts are always English**.
+      **Handoff:** after Step 7 is approved, carry the locked language, idea, ratio, duration, script, Character Lock and scene prompts into the production order, then hand off into the pipeline (`character_builder.py` → `dialogue_synth.py` → `emotion_timeline.py` → `lipsync_adapter.py` → `scene_renderer.py` → FFmpeg assembly + QA + human approval gate).
+
       ## Process
       1. Read the incoming request and open a run in the workflow store; assign a run id.
       2. Emit a production order naming pillar, template, language targets, and the required background rhyming song; hand it to content-author.
@@ -76,6 +92,7 @@ agents:
       - Adapt Hindi for children's register and rhyme, never translate word-for-word.
       - "Originality is a requirement: rank topics without copying other channels."
       - Keep language simple, concrete, and safe for ages 2-6.
+      - Never write spoken sound-effect/onomatopoeia words in narration (no "Boing, boing, boing!", "Wheee!", "Thump, thump!", "Splish-splash!", "Drip-drop!", "बोइंग!", "धम्म-धम्म!", "टप-टप!") — record those as separate SFX cues for the sound-effects track.
     handoff:
       to: [media-producer]
       artifact: storyboard.json
@@ -111,6 +128,10 @@ agents:
       - "The render is the fan-in: it runs only after images, voice, and music are all present."
       - Deterministic render/mix/subtitle work belongs in the bundled scripts, not in prose.
       - Every video carries a background rhyming song mixed (ducked) under the narration — original or licensed, always with a license record.
+      - Use **Style #5** (`stylized-3d-2d-fx-hybrid`) with local **ComfyUI** (`DreamShaperXL_Lightning-SFW` + `rembg` + **LTX-Video 2B distilled** I2V via `integrations/comfyui/animate_i2v.py`) for live cartoon motion — do not fall back to flat Pillow shapes or static parallax-only slides.
+      - Use **Kokoro-82M** (`integrations/tts/.venv`, EN `af_heart` / HI `hf_alpha`) for warm, human-like narration at natural speed (~0.96); do not use Piper.
+      - Play cartoon sound effects from `integrations/tts/cartoon_sfx.py` (original, royalty-free) instead of speaking them in the voice track.
+      - Do NOT burn subtitles/caption bands onto rendered MP4s — export `.srt` sidecar files only.
     handoff:
       to: [qa-reviewer]
       artifact: asset-manifest.json
@@ -1789,6 +1810,18 @@ skills:
       stage, retries idempotently, and physically cannot publish without an approval record —
       the run stays `awaiting-approval` until a human signs off.
 
+      ## 0. Guided intake (new video runs)
+
+      A **new video run** opens with the interactive director intake in
+      `core/workflow/interactive-director-workflow.md` — run it strictly in order, ONE
+      question at a time, waiting for each reply: (1) language, (2) 10 unique in-language
+      ideas (`MORE` → 10 fresh), (3) ratio, (4) duration, (5) full script + explicit
+      approval gate, (6) 10-second scene image prompts in English each repeating the full
+      verbatim Character Lock + confirmation gate, (7) one self-contained copy-ready
+      English video prompt per scene with quoted dialogue inside. Conversation, ideas,
+      story and dialogue use the selected language; image/video generation prompts are
+      always English. Record the locked choices in the run record before Phase 1.
+
       ## 1. Job record (plan §8)
 
       Every job gets a **unique id**, `status`, `input_paths`, `output_paths`,
@@ -2311,11 +2344,27 @@ orchestrator:
     storyboard, visuals, voice, music, render, quality review, and gated publishing —
     or resuming, re-rendering, or re-checking a video already in the studio pipeline
   phases:
+    - name: Guided intake
+      mode: subagents
+      agents: [studio-coordinator]
+      gate: >
+        A guided-intake package exists for this run following
+        core/workflow/interactive-director-workflow.md, one question at a time with gates:
+        language chosen (Hindi/English/Bengali), one idea selected from 10 unique
+        in-language ideas (MORE yields 10 fresh), ratio chosen (9:16 or 16:9), duration
+        chosen for that ratio, the full in-language script explicitly approved, 10-second
+        scene image prompts in English each repeating the full verbatim Character Lock,
+        and one self-contained copy-ready English video prompt per scene with quoted
+        dialogue inside.
+
     - name: Content authoring
       mode: subagents
       agents: [content-author]
       gate: >
-        topic.json, script-en.json, script-hi.json and storyboard.json exist and validate
+        A guided-intake package exists for this run (language, selected idea, ratio,
+        duration, explicitly approved script, approved 10s image prompts with the full
+        verbatim Character Lock, and approved self-contained English video prompts for
+        every scene); topic.json, script-en.json, script-hi.json and storyboard.json exist and validate
         against the plan §8 contracts; Hindi is a transcreation, both languages complete,
         and scene durations sum to the 3-6 minute target; the production order that opened
         this phase carries the background-rhyming-song requirement every video must satisfy.

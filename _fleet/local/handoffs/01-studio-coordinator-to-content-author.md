@@ -1,71 +1,73 @@
 # Handoff: studio-coordinator -> content-author
 
-- **Task:** Author video-004 — the second WonderTales World episode, a **live-cartoon** story — as a bilingual (EN master + HI transcreation) script and build-ready live-I2V storyboard.
+- **Task:** Author video-005 — a **new, interesting WonderTales World story**, **Hindi-only**, built for the studio's **realistic Blender 3D** pipeline — as a Hindi master script and a build-ready 3D-scene-contract storyboard.
 - **Status:** ready
 
 ## Objective
-Produce, for run `bibhuti-20261225T145020Z`, a ranked `topic.json`, a complete English master `script-en.json`, a natural Hindi transcreation `script-hi.json`, and a build-ready `storyboard.json` whose every scene carries the live-animation contract in `projects/video-004/production-order.json` — so media-producer can generate a ComfyUI keyframe + LTX-Video image-to-video clip per scene and render a live bilingual cartoon with no further creative input needed.
+Produce, for run `bibhuti-20261229T110114Z`, a ranked `topic.json`, a complete Hindi master `script-hi.json`, and a build-ready `storyboard.json` whose every scene carries the 3D scene contract in `projects/video-005/production-order.json` — so media-producer can build new 3D characters, render one Blender shot per scene with Hindi lip-sync, and assemble a realistic 3D Hindi video with no further creative input needed.
 
 ## Output format
-Write to `projects/video-004/`:
-- `topic.json` — ranked candidates with the §8 shape used by video-002/video-003 (`topic` with id/pillar/title/hook/learning_goal/scores/weighted_total/closest_treatment/differentiator/recommended; `candidates[]`, `weighting`).
-- `script-en.json` — English master script: `run_id`, `project`, `pillar`, `template`, `target_minutes` (must match the storyboard duration within ±10%), scene/segment text, rhyme/moral structure, and `characters[]`.
-- `script-hi.json` — Hindi transcreation of the same scenes (natural children's register, rhyme/rhythm, correct gendered forms, clean Devanagari; NOT word-for-word translation). Same scene ids/segments as the English.
-- `storyboard.json` — plan §8 contract PLUS the live-animation contract. Per scene REQUIRED: `scene_id`, `duration_seconds`, `characters[]`, `visual_description` (full still-frame description for the SDXL keyframe), `narration.en` (non-empty), `narration.hi` (non-empty and a transcreation of the English), `transition` ∈ {cut, fade, xfade}; AND from production-order `scene_animation_contract.required_fields`: `camera{motion,strength,focus}`, `character_motion[]`, `fx[]`, `motion_prompt` (I2V-safe: one continuous shot, intended motion only, no cuts/morph/flicker/identity drift).
-- Also include per-scene an `environment` field (setting name, e.g. "Wonder Meadow — golden morning") used by the keyframe generator.
-
-Validate before finishing: `python3 .opencode/skills/storyboard-planning/scripts/validate-storyboard.py projects/video-004/storyboard.json projects/video-004/script-en.json` and confirm it passes for the EN master. Report the exact command + output.
+Write to `projects/video-005/`:
+- `topic.json` — ranked original story candidates (same §8 shape used by video-002/003/004: `topic` with id/pillar/title/hook/learning_goal/scores/weighted_total/closest_treatment/differentiator/recommended; `candidates[]`; `weighting`).
+- `script-hi.json` — **Hindi master script** (this run is Hindi-only; there is NO `script-en.json`): `run_id`, `project`, `pillar`, `template`, `target_minutes` (must match the storyboard duration within ±10%), per-scene narration + rhyme/moral structure, `characters[]` with the NEW characters (id, name_hi, species_preset, colors, voice_profile for Kokoro HI), and `background_song_note`.
+- `storyboard.json` — plan §8 storyboard shape (storyboard-level: `run_id`, `project`, `title`, `lang`, `pillar`, `template`, `target_duration_seconds`, `character_cast`, `background_song_note`, `scenes[]`) PLUS the 3D scene contract. Per scene REQUIRED: `scene_id`, `duration_seconds`, `character_id` (ONE lead), `characters[]` (keep to the lead), `environment_id` ∈ {meadow, magic_forest, pond, sunny_hill}, `environment` (label), `visual_description`, `narration.hi` (non-empty; `narration.en` waived this run), `action{type,emotion,camera}` (enums in production order), `animation{body_action,facial_expression,lip_sync:true}`, `sfx[]`, `transition` ∈ {cut,fade,xfade}, `motion_prompt`.
+- Validate before finishing: confirm all scenes parse, every scene carries `narration.hi` + the full 3D scene contract, and per-scene Hindi word count fits `duration_seconds` at a natural kids pace (~2.2–2.5 HI words/s). Report the exact validation command + output. (The bundled `validate-storyboard.py` requires `narration.en` too; for this Hindi-only run the en-requirement is waived — state explicitly that you validated the HI-only shape.)
 
 ## Sources and tools
-- **Production order (read first):** `projects/video-004/production-order.json` — carries languages (en+hi), format, duration (target 180 s, band 180–300 s), palette, cast policy, the full `scene_animation_contract` and `animation_direction` (live I2V), and the background-rhyming-song requirement. Also read its `scene_count_guidance` (12–16 scenes, ~10–14 s each; do not exceed 20 scenes).
-- **Creative brief:** `~/Downloads/wondertales_world_ai_agent_brief.md` — universe identity, colour palette, character roster (Leo, Mia, Bobo, Tiko, Ellie, Zuzu), environments (Wonder Meadow, Happy Village, Magic Forest, Learning School, Candy Land, Dreamland), storyboard fields, narrative structure (introduce → small challenge → explore → resolve through kindness/curiosity/teamwork → positive takeaway).
-- **Skills (load them):** `topic-research`, `script-writing`, `hindi-adaptation`, `storyboard-planning`.
-- **Prior-run shape (read for contract shape only, NOT content):** `_fleet_prev/video-003-run/` and `projects/video-003/{topic,script-en,storyboard}.json` (note video-003 was HI-only with the en rule waived — THIS run is bilingual so `narration.en` is required again; check the validator's §8 rules).
-- **Character anchors:** `assets/characters/cast.json` (prompts/seeds for zuzu, tiko, props). You may add a 3rd WonderTales character anchor there (or request it in your handoff) if the story needs it — cast ≤3.
+- **Production order (READ FIRST — the contract):** `projects/video-005/production-order.json` — carries the Hindi-only override, format (1280x720, 24 fps, 3D EEVEE), target 180 s / band 180–300 s, scene count guidance 12–16 (≤20), the full `scene_contract.required_fields`, `animation_direction` (Blender 3D engine, supported value enums), `voice_direction` (Kokoro HI hf_alpha/hf_beta), `sfx_direction` (no spoken onomatopoeia), `subtitle_direction` (no burned subtitles), and the background-rhyming-song requirement.
+- **3D engine references (to match the enums exactly):** `core/workflow/scene_contract.schema.json`, `config/character_registry.json` (species presets + voice profiles), `integrations/blender/scene_renderer.py` (what actions/environments/cameras actually exist), `projects/pilot-3d-001/SC001.json` + `run_pilot.py` (a real scene spec + proven runner).
+- **Creative brief:** `~/Downloads/wondertales_world_ai_agent_brief.md` — universe, palette, narrative structure (introduce → small challenge → explore → resolve through kindness/curiosity/teamwork → positive takeaway).
+- **Skills (load them):** `topic-research`, `script-writing`, `storyboard-planning`, `hindi-adaptation`, `hindi-verification`.
+- **Prior-run shape (contract shape ONLY, not content):** `_fleet_prev/video-004-run/` and `projects/video-004/{topic,script-en,script-hi,storyboard}.json`; video-003 was also HI-only (`projects/video-003/storyboard.json`) — see how its scenes carry `narration.hi` only.
 - **Hindi register:** `.opencode/skills/hindi-adaptation/` and `.opencode/skills/hindi-verification/`.
 
 ## Boundaries
-- **Bilingual EN + HI.** Both languages complete. Hindi is a transcreation, not a literal translation.
-- **Cast ≤ 3** WonderTales characters (pick the smallest cast the story needs; consistent identity across scenes matters because every scene is AI-generated).
-- **New story** — do NOT reuse video-003's premise ("Zuzu and the Twinkling Star": sleepy star that can't glow), the same cast pairing (Zuzu+Tiko) is allowed only if the story is genuinely different; prefer a fresh combination.
-- **Original only:** no copyrighted characters/franchises/studios/logos/signature designs; original lyrics and story. State each topic's `closest_treatment` and a MATERIAL `differentiator` (concept/character/song/visual — not "3D style").
-- **Ages 2–6.**
-- **Duration & narration pacing:** each scene's narration must fit its `duration_seconds` at a natural kids pace (~2.3–2.6 EN words/s; ~2.2–2.5 HI words/s) — do not write 50 words for a 10 s scene. Total duration within 180–300 s and within ±10% of `target_minutes`.
-- **Motion prompts must be I2V-safe** and describe actions the characters can actually do in ~6 seconds of generated video (blink, wave, walk, hop, flap, nod, tail wag, dance, fly, look around) — no scene changes, no cuts, no text appearing.
-- **Storyboard only** — do not generate images, audio, or video; that is media-producer's phase.
-- **Background rhyming song is required** (gate condition): the story must afford a recurring rhyme/chorus a producer can set as a ducked instrumental bed. Name the rhyme group / chorus moments and clean scene boundaries for ducking in `background_song_note`.
-- Stop when the four JSONs exist and validate; do not start media work.
+- **Hindi-only.** `script-hi.json` is the master. Every storyboard scene carries `narration.hi`; do NOT spend work on an English master this run.
+- **NEW characters per story (hard):** build 1–2 brand-new original characters from the supported species presets in `config/character_registry.json` (dragon, puppy, elephant, duck, tiger, bunny, bear). Do NOT reuse zuzu, ducky (pilot), bobo, or ellie. Give them new ids, Hindi names (Devanagari), colors, and a Kokoro HI voice_profile (hf_alpha / hf_beta / hm_omega / hm_psi). Cast ≤3, but the Blender renderer renders ONE lead character per shot — design scenes so each shot is carried by one character (alternate characters scene-by-scene if you use two).
+- **New story** — do NOT repeat video-003 ("Zuzu and the Twinkling Star"), video-004, or the pilot's pond/butterfly beat. Original only; no copyrighted characters/franchises/studios/logos/signature designs. State each topic's `closest_treatment` and a MATERIAL `differentiator`.
+- **Ages 2–6.** Simple, warm, joyful language; one clear takeaway.
+- **Duration & pacing:** total within 180–300 s and within ±10% of `script-hi.json.target_minutes`; 12–16 scenes at ~10–14 s each. Each scene's Hindi narration must fit its `duration_seconds` (~2.2–2.5 HI words/s) — do not write 50 words for a 10 s scene. Aim total ≥181 s (land inside the 180 s band floor; e.g. 15 × 12.5 s minus xfades).
+- **Scene contract must use ONLY supported enum values** from the production order (`environment_id`, `action.type`, `action.emotion`, `action.camera`). Each scene must be a single continuous Blender shot (one character, one environment, one action type).
+- **No spoken onomatopoeia in narration** (no "बोइंग!", "धम्म-धम्म!", "टप-टप!", "छप-छप!" etc.); name desired cartoon SFX in `sfx[]` using `cartoon_sfx` LIB keys (see `integrations/tts/cartoon_sfx.py` — hop, splash, sparkle, wheee, etc.).
+- **Storyboard only** — no images/audio/video generation (that's media-producer's phase).
+- **Background rhyming song is required** (gate condition): give the story a recurring Hindi rhyme/chorus a producer can set as a ducked bed; name the rhyme group / chorus scenes and clean ducking boundaries in `background_song_note`.
+- **Handoff:** write `_fleet/local/handoffs/02-content-author-to-media-producer.md` per `HANDOFF.template.md`, and update ledger row R1 to `done` with artifact paths.
 
 ## Context digest
-- Run id `bibhuti-20261225T145020Z`; project `video-004`; second WonderTales World episode. Fresh run: video-003 archived in `_fleet_prev/video-003-run/`.
-- User request this run: new story; they added a new local ComfyUI so generated cartoons "look real"; they want a **live cartoon story, not just images used in a video** — i.e. truly animated scenes via image-to-video.
-- Local toolchain now: ComfyUI 0.50.0 running at 127.0.0.1:8188; SDXL `DreamShaperXL_Lightning-SFW`; LTX-Video 2B distilled + T5-XXL; `integrations/comfyui/animate_i2v.py` produces ~3–6 s live clips (~75 s per 49-frame clip). Piper TTS present for EN (`en_US-lessac-medium`) and HI (`hi_IN-pratham-medium`). ffmpeg 9.0.2 (xfade/zoompan, no libass).
-- Per-scene video is generated from a keyframe + a motion prompt; so write `visual_description` as a rich still (what the frame shows) and `motion_prompt` as the action (what moves). They must agree.
-- Prior videos: video-001 (rhymes, EN+HI), video-002 (educational, HI-only, published), video-003 (moral story, HI-only, private). Vary pillar/theme from all three; recommend a discovery/adventure-leaning pillar.
+- Run id `bibhuti-20261229T110114Z`; project `video-005`; fresh run (video-004 archived in `_fleet_prev/video-004-run/`).
+- User request this run: "start a new interesting story and create a hindi only video"; and "I did some changes to make videos realistic" — the studio added a **story-driven Blender 3D engine** (CHANGELOG 2026-12-29): new characters per story, Blender 5.3.1 EEVEE 'Pixar-Junior' look, rigged actions, lip-sync, warm lighting. Proven by `projects/pilot-3d-001`.
+- Hindi-only is an explicit user override of the EN+HI default: master = `script-hi.json`; `narration.en` waived. Recorded in the production order.
+- Local TTS is **Kokoro-82M** (HI voices hf_alpha/hf_beta/hm_omega/hm_psi, lang="hi"); Piper is deprecated. Hindi lipsync uses the acoustic fallback in `lipsync_adapter.py` (Rhubarb is EN-only).
+- The realistic look comes from the Blender engine — so the storyboard's value is the 3D scene contract (environment_id, action.type/emotion/camera, per-scene duration, narration.hi) plus a clear story.
+- Prior videos: video-001 (rhymes), video-002 (educational, HI-only), video-003 (moral story, HI-only), video-004 (discovery, EN+HI). Vary pillar/theme from all four; recommend a fresh adventure/kindness-leaning pillar.
 - Channel rule: no public/scheduled publish without a human approval record — this run stops at the approval package.
 
 ## Failed approaches
-- video-003's `narration.en` waiver does NOT apply this run — both languages are required; do not omit English.
-- Do not design scenes requiring complex multi-action continuity across a cut inside one clip — LTX clips are ~3–6 s single shots with gentle motion.
-- Do not exceed ~20 scenes or write narration longer than the scene's duration.
+- Do not assume the old ComfyUI/LTX-Video storyboard contract (`camera.motion` pan/zoom, `character_motion[]` with idle_bob/walk list, `fx[]`) — THIS run uses the Blender 3D scene contract (one `character_id`, `environment_id`, `action{type,emotion,camera}`, `animation{body_action,facial_expression,lip_sync}`).
+- Do not write `narration.en` (not required this run) or a `script-en.json`.
+- Do not reuse Zuzu/Bobo/Ellie/Ducky — new characters are required.
+- Do not exceed ~20 scenes or write narration longer than the scene duration.
 
 ## Artifacts
 | Path | What it is | State |
 |------|-----------|-------|
-| `projects/video-004/production-order.json` | run contract + live-animation contract | final |
-| `~/Downloads/wondertales_world_ai_agent_brief.md` | creative brief (external) | final |
-| `_fleet_prev/video-003-run/` | prior run-state (contract shape only) | reference |
-| `assets/characters/cast.json` | character anchors (zuzu, tiko, props) | reference |
+| `projects/video-005/production-order.json` | run contract + 3D scene contract + direction | final |
+| `core/workflow/scene_contract.schema.json` | 3D scene spec schema (enums) | reference |
+| `config/character_registry.json` | species presets + voice profiles | reference |
+| `projects/pilot-3d-001/run_pilot.py` | proven 3D pilot runner | reference |
+| `assets/characters/cast.json` | prior character anchors (do NOT reuse) | reference |
+| `~/Downloads/wondertales_world_ai_agent_brief.md` | creative brief | reference |
 
 ## Acceptance criteria
-- `projects/video-004/topic.json`, `script-en.json`, `script-hi.json`, `storyboard.json` exist and parse as JSON.
-- Storyboard validates against the storyboard validator using the EN master (exact command + output reported).
-- Total duration within 180–300 s and within ±10% of `script-en.json.target_minutes`; scene count 12–16 (≤20).
-- Every scene has `duration_seconds`, `characters[]`, `environment`, `visual_description`, `narration.en`, `narration.hi`, `transition`, AND the full animation contract (`camera`, `character_motion`, `fx`, `motion_prompt`).
-- Hindi reads as natural children's register (transcreation, not literal); rhyme/rhythm intact; correct gendered forms; clean Devanagari.
-- Cast ≤3 WonderTales characters; story follows the introduce→challenge→explore→resolve→takeaway structure; original, not a repeat of video-003.
-- `background_song_note` names the recurring rhyme/chorus and ducking boundaries.
-- `_fleet/local/handoffs/02-content-author-to-media-producer.md` written per template with all required sections; ledger row R1 updated.
+- `projects/video-005/topic.json`, `script-hi.json`, `storyboard.json` exist and parse as JSON.
+- Storyboard validated for the HI-only shape (every scene has non-empty `narration.hi`); exact command + output reported.
+- Total duration within 180–300 s (aim ≥181 s) and within ±10% of `script-hi.json.target_minutes`; scene count 12–16 (≤20).
+- Every scene has `duration_seconds`, ONE `character_id`, `environment_id` (enum), `environment`, `visual_description`, `narration.hi`, `action{type,emotion,camera}` (enums), `animation{body_action,facial_expression,lip_sync:true}`, `sfx[]`, `transition`, `motion_prompt`.
+- NEW story characters defined (new ids, Hindi names, species_preset, colors, Kokoro HI voice_profile) — not zuzu/bobo/ellie/ducky.
+- Hindi reads as natural children's register (transcreation-quality, not literal), clean Devanagari; rhyme/rhythm intact; correct gendered forms; no spoken onomatopoeia.
+- Story follows introduce→challenge→explore→resolve→takeaway; original, not a repeat of prior episodes; cast features 1–2 characters (≤3).
+- `background_song_note` names the recurring Hindi rhyme/chorus and ducking boundaries.
+- `_fleet/local/handoffs/02-content-author-to-media-producer.md` written per template with all sections; ledger row R1 updated.
 
 ## Open questions
-- Pillar/template choice and cast are yours to recommend; if two candidates tie, pick the one whose live-motion potential best showcases LTX-Video I2V.
+- Pillar/template, story premise, and cast are yours to recommend; pick the premise whose single-character-per-shot 3D actions (JUMP, WAVE, DANCE_LOOP, WALK_LOOP, TALK_IDLE, etc.) and 4 environments best showcase the realistic 3D look.

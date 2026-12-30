@@ -1,0 +1,10 @@
+{"ts":"2026-12-29T11:01:14Z","run_id":"bibhuti-20261229T110114Z","event":"run_start","agent":"","detail":""}
+{"ts":"2026-12-29T11:01:14Z","run_id":"bibhuti-20261229T110114Z","event":"phase_start","agent":"","detail":"phase0-context-check"}
+{"ts":"2026-12-29T11:01:14Z","run_id":"bibhuti-20261229T110114Z","event":"phase_start","agent":"","detail":"phase1-content-authoring"}
+{"ts":"2026-12-29T11:02:05Z","run_id":"bibhuti-20261229T110114Z","event":"invoke_agent","agent":"content-author","detail":""}
+{"ts":"2026-12-29T11:10:11Z","run_id":"bibhuti-20261229T110114Z","event":"phase_start","agent":"","detail":"phase2-media-production"}
+{"ts":"2026-12-29T11:10:11Z","run_id":"bibhuti-20261229T110114Z","event":"invoke_agent","agent":"media-producer","detail":""}
+{"ts":"2026-12-29T13:12:55Z","run_id":"bibhuti-20261229T110114Z","event":"phase_start","agent":"","detail":"phase3-quality-review"}
+{"ts":"2026-12-29T13:12:55Z","run_id":"bibhuti-20261229T110114Z","event":"invoke_agent","agent":"qa-reviewer","detail":""}
+{"ts":"2026-12-29T13:21:13Z","run_id":"bibhuti-20261229T110114Z","event":"phase_start","agent":"","detail":"phase4-approval-gate"}
+{"ts":"2026-12-29T13:21:13Z","run_id":"bibhuti-20261229T110114Z","event":"run_end","agent":"","detail":"done — stop-at-approval: video-005 Hindi-only 3D approval package READY (0 FAIL), gate closed awaiting explicit human approval; nothing uploaded"}

@@ -1,0 +1,3 @@
+{"ts":"2026-12-29T17:52:44Z","run_id":"bibhuti-20261229T175243Z","event":"execute_tool_error","agent":"studio-coordinator","detail":"youtube upload blocked: OAuth token refresh invalid_grant (token expired/revoked; expiry 2026-12-02) — needs human re-auth"}
+{"ts":"2026-12-29T17:54:26Z","run_id":"bibhuti-20261229T175243Z","event":"phase_start","agent":"","detail":"phase4-publish-youtube"}
+{"ts":"2026-12-29T17:54:26Z","run_id":"bibhuti-20261229T175243Z","event":"run_end","agent":"","detail":"done — video-005 published public: https://www.youtube.com/watch?v=_vyt0CJpC2A (madeForKids=true, containsSyntheticMedia=false, defaultLanguage=hi, categoryId=27)"}

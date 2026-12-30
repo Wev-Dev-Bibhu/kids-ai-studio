@@ -15,6 +15,18 @@ every resume and can double-upload; a with-skill run resumes from the last compl
 stage, retries idempotently, and physically cannot publish without an approval record —
 the run stays `awaiting-approval` until a human signs off.
 
+## 0. Guided intake (new video runs)
+
+A **new video run** opens with the interactive director intake in
+`core/workflow/interactive-director-workflow.md` — run it strictly in order, ONE
+question at a time, waiting for each reply: (1) language, (2) 10 unique in-language
+ideas (`MORE` → 10 fresh), (3) ratio, (4) duration, (5) full script + explicit
+approval gate, (6) 10-second scene image prompts in English each repeating the full
+verbatim Character Lock + confirmation gate, (7) one self-contained copy-ready
+English video prompt per scene with quoted dialogue inside. Conversation, ideas,
+story and dialogue use the selected language; image/video generation prompts are
+always English. Record the locked choices in the run record before Phase 1.
+
 ## 1. Job record (plan §8)
 
 Every job gets a **unique id**, `status`, `input_paths`, `output_paths`,

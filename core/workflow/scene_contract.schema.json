@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kids-AI-Studio Shared Scene Contract (v1.0)",
+  "type": "object",
+  "required": ["episode_id", "scene_id", "character_id", "environment_id", "duration", "fps", "action", "dialogue", "animation"],
+  "properties": {
+    "episode_id": {"type": "string"},
+    "scene_id": {"type": "string"},
+    "character_id": {"type": "string"},
+    "environment_id": {"type": "string", "enum": ["meadow", "magic_forest", "pond", "sunny_hill"]},
+    "duration": {"type": "number", "minimum": 1, "maximum": 30},
+    "fps": {"type": "integer", "enum": [24, 30]},
+    "action": {
+      "type": "object",
+      "required": ["type", "emotion", "camera"],
+      "properties": {
+        "type": {"type": "string", "enum": ["WALK_LOOP", "RUN_LOOP", "JUMP", "WAVE", "TALK_IDLE", "LAUGH", "THINK", "SURPRISE", "DANCE_LOOP", "SIT_IDLE"]},
+        "emotion": {"type": "string", "enum": ["happy", "surprised", "curious", "sad", "excited", "neutral"]},
+        "camera": {"type": "string", "enum": ["WIDE_SHOT", "MEDIUM_SHOT", "CLOSE_UP", "TRACKING_SHOT"]}
+      }
+    },
+    "dialogue": {
+      "type": "object",
+      "required": ["text", "language", "voice_id", "spoken_onomatopoeia"],
+      "properties": {
+        "text": {"type": "string"},
+        "language": {"type": "string", "enum": ["en", "hi"]},
+        "voice_id": {"type": "string"},
+        "audio_path": {"type": "string"},
+        "spoken_onomatopoeia": {"const": false}
+      }
+    },
+    "animation": {
+      "type": "object",
+      "required": ["body_action", "facial_expression", "lip_sync"],
+      "properties": {
+        "body_action": {"type": "string"},
+        "facial_expression": {"type": "string"},
+        "lip_sync": {"type": "boolean"}
+      }
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "music": {"type": "string"},
+        "sound_effects": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "render": {
+      "type": "object",
+      "properties": {
+        "burn_subtitles": {"const": false},
+        "width": {"type": "integer", "default": 1280},
+        "height": {"type": "integer", "default": 720},
+        "samples": {"type": "integer", "default": 16}
+      }
+    }
+  }
+}

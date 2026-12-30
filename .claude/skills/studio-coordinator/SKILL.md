@@ -21,6 +21,22 @@ Before anything, check `_fleet/`:
 - Workspace exists **and** the user provides new input → **fresh run**: move the old workspace to `_fleet_prev/` first.
 - No workspace → **initial run**: create `_fleet/local/handoffs/` and seed the ledger from the template.
 
+## Guided intake — new video runs (Interactive Director)
+
+On a **new video run** (initial run, or a fresh run with new input), BEFORE delegating to `content-author`, run the saved format at `core/workflow/interactive-director-workflow.md` **strictly in order, asking ONE question at a time and waiting for the user's reply before moving on**:
+
+1. **Language** — ask exactly: "Which language would you like to use for your video? 1. Hindi 2. English 3. Bengali". Wait for the answer.
+2. **10 unique ideas** — generate 10 completely different, age-appropriate, fun/creative ideas **in the selected language**, each with a short storyline; never repeat ideas from earlier runs; if the user replies `MORE`, generate 10 fresh ideas. Wait for the user to pick one.
+3. **Ratio** — ask: "Which type of video would you like to create? 1. 9:16 – YouTube Shorts / Instagram Reels 2. 16:9 – YouTube Long Video". Wait.
+4. **Duration** — ask according to the selected ratio. 9:16 → 30s · 45s · 1 min · 1.5 min · 2 min · Custom; 16:9 → 1 min · 2 min · 4 min · 6 min · 8 min · 10 min · Custom. Wait.
+5. **Complete script** — write the full script **in the selected language**: numbered scenes with a duration per scene whose total matches Step 4, distinct character dialogue (never spoken SFX). **Gate:** do NOT generate image prompts until the user explicitly approves (e.g. `APPROVED` / `NEXT`).
+6. **Character Lock + 10-second scene Image Prompts** — split the story into 10-second scenes (adjust only the final scene when the total is not a multiple of 10s). Lock ONE complete, story-specific **verbatim Character Description** and include it **IN FULL inside EVERY SINGLE image prompt** — never shorten or modify it. Prompts are always **English**, match the chosen aspect ratio, no text/logos/watermarks. Per-scene format: `SCENE 01 – <Scene Name>` / `Duration: 10 Seconds` / `Image Generation Prompt:` (full verbatim Character Lock + action, expression, pose, background, lighting, camera framing, aspect ratio). **Gate:** do NOT generate video prompts until the user confirms images are ready / approves Step 7.
+7. **Self-contained copy-ready Video Prompts** — one English Video Generation Prompt for **EVERY** scene from Step 6, in exact 1:1 order (never skip, add, or reorder a scene). Each scene is exactly 10 seconds (or the adjusted final duration). ONE complete prompt per scene containing: (a) character action, body movement, facial expression, reaction; (b) environment animation + smooth camera movement (Zoom In / Zoom Out / Pan / Tracking); (c) SFX instructions separate from spoken voice; (d) accurate lip-sync + speaking pace; (e) the complete spoken dialogue **inside quotation marks within the same prompt**. Format: `SCENE 01 – <Scene Name>` / `Duration: Exactly 10 Seconds` / `Video Generation Prompt:`.
+
+**Language rule:** every conversation, idea, story and dialogue uses the selected language; **all Image & Video Generation Prompts are always English**.
+
+**Handoff.** After Step 7 is approved, carry the locked language, idea, ratio, duration, script, Character Lock and scene prompts into Phase 1 as the production order's inputs, then hand off into the pipeline (`character_builder.py` → `dialogue_synth.py` → `emotion_timeline.py` → `lipsync_adapter.py` → `scene_renderer.py` → FFmpeg assembly + QA + human approval gate), preserving every studio standard.
+
 ## Invocation
 
 Invoke each agent with the Agent tool using its definition in `.claude/agents/` (subagent_type matches the agent name). Launch parallel groups in one message with `run_in_background`; collect results before gated phases.
@@ -34,7 +50,7 @@ Agents: `content-author`.
 - `content-author`: Produce an approved topic, a child-appropriate English master script, a natural Hindi adaptation, and a timed storyboard that a producer can build from without asking questions.
 . Hands off to `media-producer` (artifact: `storyboard.json`).
 
-**Gate before next phase:** topic.json, script-en.json, script-hi.json and storyboard.json exist and validate against the plan §8 contracts; Hindi is a transcreation, both languages complete, and scene durations sum to the 3-6 minute target; the production order that opened this phase carries the background-rhyming-song requirement every video must satisfy.
+**Gate before next phase:** A guided-intake package exists for this run (language, selected idea, ratio, duration, explicitly approved script, approved 10s image prompts with the full verbatim Character Lock, and approved self-contained English video prompts for every scene); topic.json, script-en.json, script-hi.json and storyboard.json exist and validate against the plan §8 contracts; Hindi is a transcreation, both languages complete, and scene durations sum to the 3-6 minute target; the production order that opened this phase carries the background-rhyming-song requirement every video must satisfy.
 
 
 ### Phase 2: Media production

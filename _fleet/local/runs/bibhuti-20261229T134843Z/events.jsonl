@@ -1,0 +1,7 @@
+{"ts":"2026-12-29T13:48:43Z","run_id":"bibhuti-20261229T134843Z","event":"run_start","agent":"","detail":""}
+{"ts":"2026-12-29T13:48:43Z","run_id":"bibhuti-20261229T134843Z","event":"phase_start","agent":"","detail":"rerun-phase2-media-production-realism"}
+{"ts":"2026-12-29T13:48:43Z","run_id":"bibhuti-20261229T134843Z","event":"invoke_agent","agent":"media-producer","detail":""}
+{"ts":"2026-12-29T14:33:15Z","run_id":"bibhuti-20261229T134843Z","event":"phase_start","agent":"","detail":"rerun-phase3-quality-review-realism"}
+{"ts":"2026-12-29T14:33:15Z","run_id":"bibhuti-20261229T134843Z","event":"invoke_agent","agent":"qa-reviewer","detail":""}
+{"ts":"2026-12-29T14:36:32Z","run_id":"bibhuti-20261229T134843Z","event":"phase_start","agent":"","detail":"rerun-phase4-approval-gate"}
+{"ts":"2026-12-29T14:36:32Z","run_id":"bibhuti-20261229T134843Z","event":"run_end","agent":"","detail":"done — stop-at-approval: video-005 Hindi v2-realism approval package READY (34 PASS/6 WARN/0 FAIL), gate closed awaiting explicit human approval; nothing uploaded"}

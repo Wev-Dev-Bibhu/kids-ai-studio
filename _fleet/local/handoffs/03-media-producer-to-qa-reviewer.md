@@ -1,92 +1,110 @@
 # Handoff: media-producer -> qa-reviewer
 
-- **Task:** Independently review the rendered LIVE-CARTOON bilingual episode `video-004` ("Bobo, Ellie and the Puddle Trail") — child safety, bilingual EN+HI quality, live-motion verification, AV/loudness, subtitles, and licensing — and emit `projects/video-004/qa-report.json` + the human review package.
+- **Task:** Build and independently verify **video-005** (`bibhuti-20261229T110114Z`) — Hindi-only, realistic **Blender 5.3.1 3D** episode — from the 15-shot storyboard, and adjudicate the review package (child safety, Hindi quality, 3D-motion/AV correctness, licensing).
 - **Status:** ready
+- **Render pass:** **v2-realism** — partial re-run (`bibhuti-20261229T134843Z`) of Phase 2 with the new 14-point realism framework (`config/render_realism.json` v1.0, profile `pixar_junior_realism_m5_16gb`). Content (script/storyboard) and audio/SFX/music/subtitles UNCHANGED and reused; character blends rebuilt with the updated `character_builder.py`; ALL 15 shots re-rendered with the updated `scene_renderer.py`; final render re-assembled with the unchanged audio.
+
+## RE-RUN (v2-realism) results — 2026-12-29
+- **Character blends rebuilt** with the updated PBR-realism `integrations/blender/character_builder.py` (`--spec config/character_registry.json --id <id>`): `assets/characters/blender/tunnu.blend` (265,883 B) + `assets/characters/blender/diya.blend` (259,293 B). Logs: `projects/video-005/logs/build-{tunnu,diya}.log`.
+- **All 15 shots re-rendered** with the updated 14-rule `integrations/blender/scene_renderer.py` (3 workers, 1 wave, **all attempt=1, 0 failures, 2475 s total**; per-scene 424–629 s). Logs: `projects/video-005/logs/render-batch-realism.log`, `render-summary.json`, `render-scene-0NN.log`. Clips `projects/video-005/clips/scene-001..015.mp4` = 312 frames, 13.000 s, 1280x720, 24 fps, h264 yuv420p (1.09–2.11 MB) each; `.qa.json` rewritten by the new renderer with `decision=pass` and a `realism_checks` block (16 keys).
+- **realism_checks per scene:** all 14 rules present: `procedural_noise`, `normal_maps`, `roughness_map`, `ambient_occlusion`, `hdri_sky` (`"procedural_hdri_multiple_scattering"` — Blender 5.3.1's renamed Nishita physical sky), `soft_shadows`, `planar_reflection`, `subsurface_scattering`, `particles` (28), `grass_tufts` (70), `motion_blur`, `color_grade`, `detailed_geometry`, `pbr_textures`, `emissive_bloom` = **true on all scenes**; `burn_subtitles:false` on all 15. **`planar_reflection` is false on the 10 sunny_hill/magic_forest scenes** (no water surface in those environments — not applicable); it is true on the 5 meadow/pond scenes (001,002,013,014,015). Manifest records `realism_checks` + `realism_all_applicable_true=true` + `realism_planar_reflection_applicable` per scene (D11).
+- **Renderer samples fix re-applied (D9):** the updated `scene_renderer.py` had dropped the `render.samples` honouring line (Blender default TAA=64); re-added `scene.eevee.taa_render_samples = render.samples` (16) before rendering.
+- **Final render re-assembled** (`projects/video-005/scripts/assemble.py`, same timing/xfade/loudnorm/mix; audio assets reused): `projects/video-005/renders/video-005-hi.mp4` = **193.416667 s (4642 frames)**, 1280x720 24 fps h264 yuv420p + AAC 48 kHz stereo, **-13.9 LUFS integrated, LRA 2.6, TP -2.4 dBFS** (identical to pass 1). No burned subtitles; sidecar `subtitles/hi.srt` only. Motion sanity: every clip 26/26 unique samples at 2 fps, nonzero frame-diff (1.1–9.8 mean) — no still/pan fallback.
+- **Manifest updated:** `projects/video-005/asset-manifest.json` adds `rerun_id`, `render_pass: v2-realism`, `realism_framework` (version 1.0, profile, 14 rules + settings), per-scene `realism_checks`/`realism_all_applicable_true`/`realism_planar_reflection_applicable`/`realism_burn_subtitles`, and deviations **D10** (realism re-render), **D11** (planar reflection N/A on dry envs), **D12** (HDRI sky type reported as multiple_scattering).
+- **Checkers (re-run after manifest update):** `check-licenses.py license-records.json` -> OK 4 assets; `check-rhyming-song.py asset-manifest.json` -> PASS (2 beds); `validate_storyboard_hi.py` -> exit 0. License records unchanged/valid (audio + bed + SFX reused; no new media assets).
+- QA focus for this pass: verify the `realism_checks` block in every `.qa.json` (all applicable true, burn_subtitles false), re-verify 3D motion + AV + Hindi + licensing as before, and adjudicate D10–D12 (especially spacing planar_reflection N/A on sunny_hill/magic_forest). Previous D1–D9 remain in the manifest (D9 wording updated).
 
 ## Objective
-Run the automated QA checks and adjudicate the human-facing review package for the two rendered MP4s (`renders/video-004-en.mp4`, `renders/video-004-hi.mp4`, 178.4 s each) against the storyboard, asset manifest, and license records, and return a PASS/BLOCK recommendation to the studio-coordinator.
+Independently review `projects/video-005/renders/video-005-hi.mp4` + its 15 rendered Blender 3D shots, Kokoro HI narration, visemes, SFX, ducked rhyming-song bed, `hi.srt` sidecar, `asset-manifest.json` and `license-records.json`, and produce `projects/video-005/qa-report.json` + `projects/video-005/metadata/` per the QA process (verdict READY/BLOCKED).
 
 ## Output format
-- `projects/video-004/qa-report.json` — schema as in the qa-reviewer skill; must include per-check verdicts (child_safety, bilingual_en_hi, hindi_pronunciation, live_motion, av_sync, loudness, subtitles, licensing, storyboard_conformance), a `blockers[]` list, and an overall `verdict` (`PASS` | `BLOCK`).
-- `projects/video-004/metadata/` — the human-facing review package the qa-reviewer skill prescribes (title/description/tags EN+HI etc. as that skill defines; do NOT publish or open the approval gate).
-- One handoff file per receiver under `_fleet/local/handoffs/` (e.g. `04-qa-reviewer-to-studio-coordinator.md`) following `HANDOFF.template.md`, with required sections `Objective`, `Output format`, `Sources and tools`, `Boundaries`.
-- Update your row in `_fleet/local/LEDGER.md`.
+- `projects/video-005/qa-report.json` — verdict, per-check PASS/WARN/FAIL with independent evidence, deviations adjudicated.
+- `projects/video-005/metadata/` — metadata + thumbnail per publishing-prep (Hindi-only: `description_hi`, `made_for_kids=true`, synthetic-media policy decision recorded).
+- `_fleet/local/handoffs/04-qa-reviewer-to-studio-coordinator.md` per `HANDOFF.template.md`.
+- Ledger row R3 -> done with artifact paths; do NOT upload; approval gate stays closed.
 
 ## Sources and tools
-- `projects/video-004/asset-manifest.json` — single asset contract: per-scene keyframe/live clip/audio/subtitle paths, `animation{}` (model, frames 97, fps 16, steps 8, seed, motion_prompt, `live_i2v: true`, slow_factor 1.9794, motion_mean_abs_diff), `keyframe_recipe{}`, `narration_fit{}` (per-lang length_scale / spoken_seconds / wps), `render_quality`, `deviations[]` (7 entries — read them), `counts`.
-- `projects/video-004/license-records.json` — original-rhyme-song records; checkers re-run PASS: `python3 .opencode/skills/music-and-licensing/scripts/check-licenses.py projects/video-004/license-records.json` → `OK: 2 assets documented`; `check-rhyming-song.py projects/video-004/asset-manifest.json` → `PASS`.
-- `projects/video-004/storyboard.json` — source of truth (15 scenes × 12 s = 180 s; narration verbatim; transitions: fade scene-001, xfade scene-006/scene-011, fade scene-015, cut elsewhere). Storyboard validator re-run PASS (`OK: 15 scenes, total 180.0s`).
-- Renders: `projects/video-004/renders/video-004-en.mp4` (178.400 s, 1920×1080 30 fps h264 yuv420p + AAC 48 kHz mono, −14.34 LUFS, TP −1.28 dBTP, 100.7 MB) and `renders/video-004-hi.mp4` (178.400 s, same format, −14.41 LUFS, TP −1.34 dBTP, 102.5 MB). `renders/render-summary.json`, `renders/render.log`.
-- Provenance logs: `projects/video-004/keyframe-recipes.json`, `character-recipes.json`, `audio/voice-recipes.json`, `renders/live/i2v-recipes.json`, `assets/music/bed-envelope.json`, `subtitles/timeline.json`.
-- Per-scene media: `images/scene-0NN.png` (15 keyframes, 1920×1080); `renders/live/scene-0NN_raw.mp4` (15 raw LTX I2V clips, 97f@16fps 768×448); `renders/_scenes/scene-0NN.mp4` (15 time-fitted 12.0 s @30 fps 1920×1080 clips — shared live base for both languages); `audio/{en,hi}/scene-0NN.wav` (30 clips, 12.00 s each, Piper en_US-lessac-medium / hi_IN-pratham-medium); `subtitles/{en,hi}.srt` (15 cues each, clean non-overlapping windows at xfade joins); `overlays/{en,hi}/scene-0NN.png` (pre-baked RGBA caption bands).
-- Characters: `assets/characters/{bobo,ellie}/{ref-001.png,cutout-001.png,character.json}` (locked v1; bobo seed 4301 sky-blue #6EC5F5, ellie seed 4302 pink #FF9FD2); `assets/characters/cast.json` updated with `reference`/`cutout` paths (both now non-null).
-- Background rhyming song: `assets/music/rhyming-song-bed.wav` (184 s original, deterministic `make-rhyming-song.py`) + `assets/music/rhyming-song-bed-mixed.wav` (pre-ducked/lifted mix summed under narration); envelope in `assets/music/bed-envelope.json` (duck base 0.18, chorus lift 0.45 ≈ +7.96 dB at scene-006/011/015, scene-012 swell 0.30 ≈ +4.44 dB, 0.5 s ramps; measured gaps: ducked −38.5 dB, lift −31.2 dB, swell −34.2 dB, voice ≈ −17 dB).
-- Timeline: xfade 0.8 s into scene-006 (t=59.2) and scene-011 (t=118.4) → programme 178.4 s; scene starts s006 59.2, s011 118.4, s012 130.4, s015 166.4. Caption windows are trimmed to the clean (non-cross-dissolve) part of each scene; SRT gives cue 5 ends 59.200, cue 6 starts 60.000, cue 10 ends 118.400, cue 11 starts 119.200.
+- **Contract:** `projects/video-005/storyboard.json`, `projects/video-005/production-order.json`, `_fleet/local/handoffs/02-content-author-to-media-producer.md`.
+- **Deliverables:**
+  - `projects/video-005/renders/video-005-hi.mp4` — final render.
+  - `projects/video-005/clips/scene-001..015.mp4` + `.qa.json` — 15 Blender shots + component QA.
+  - `projects/video-005/scenes/scene-001..015.json` — scene-contract specs.
+  - `projects/video-005/audio/scene-001..015.wav` + `_visemes.json`, `audio/sfx.wav`, `audio/sfx-schedule.json`, `audio/narration-fit.json`.
+  - `projects/video-005/assets/music/{rhyming-song-bed.wav,rhyming-song-bed-mixed.wav,bed-envelope.json}`.
+  - `projects/video-005/subtitles/hi.srt` (sidecar only; `hi.srt.meta.json` has cue meta) — NO burned captions.
+  - `projects/video-005/asset-manifest.json`, `projects/video-005/license-records.json`.
+  - `projects/video-005/scripts/` — `make_scene_specs.py`, `gen_audio.py`, `render_shots.py`, `gen_music.py`, `gen_sfx.py`, `gen_subtitles.py`, `assemble.py`, `gen_manifest.py`.
+  - `projects/video-005/logs/` — per-scene `render-scene-0NN.log`, `render-summary.json`, `assemble-ffmpeg.log`.
+- **Characters:** `config/character_registry.json` entries `tunnu` (TUNNU_001, tiger) + `diya` (DIYA_001, bunny); blends `assets/characters/blender/tunnu.blend` + `diya.blend`.
+- **Checkers to re-run independently:**
+  - `python3 .opencode/skills/music-and-licensing/scripts/check-licenses.py projects/video-005/license-records.json` -> OK 4 assets.
+  - `python3 .opencode/skills/music-and-licensing/scripts/check-rhyming-song.py projects/video-005/asset-manifest.json` -> PASS (2 beds).
+  - `python3 projects/video-005/validate_storyboard_hi.py` -> exit 0 (HI-only shape; do NOT run the bundled `validate-storyboard.py`, it requires `narration.en` which is waived this run).
+- **Read the manifest's `deviations` (9) and `license-records.json -> warnings` first.**
 
 ## Boundaries
-- Do NOT upload, publish, or open/alter the human approval gate; stop at the review package + report.
-- Do NOT regenerate media or edit renders/manifest/license records; report defects instead of patching them (re-render fixes go back to media-producer via the orchestrator).
-- Do NOT delete or rewrite handoff files or prior ledger rows; append only.
-- Stopping condition: `qa-report.json` + review package + handoff 04 written, ledger row updated; any blocker recorded as `MISSING:`/`BLOCK:` with evidence, not silently passed.
-- Out of scope: creative re-authoring of script/storyboard (route to content-author), channel metadata policy decisions beyond the qa-reviewer skill.
+- **Review only** — do not re-render, do not edit deliverables, do not upload, do not open the approval gate.
+- Hindi-only run: `narration.en` is intentionally absent (override in production-order); do not fail for missing English.
+- Do not substitute bundled `validate-storyboard.py` (fails on HI-only by design).
+- Do not delete any `_fleet/` handoff files or prior ledger rows.
+- If you find a blocking defect, write it in `qa-report.json` + your handoff; return to the orchestrator — do not fix media yourself.
 
 ## Context digest
-- **This is a LIVE-CARTOON episode.** Every one of the 15 scenes is a genuine LTX-Video 2B image-to-video clip (ltxv-2b-0.9.8-distilled + t5xxl_fp8_e4m3fn_scaled, 97 frames @16 fps = 6.06 s, 8 steps, cfg 1.0, 768×448, seed = storyboard `i2v.seed_hint` 5001–5015), then time-fitted ~1.979× gentle slow (no loop) to 12.0 s @30 fps 1920×1080. `live_i2v: true` for 15/15; no still fallback anywhere; no I2V failures, no retries. Frame-diff motion metric 6.97–39.48 (lowest: scene-013 6.97, scene-007 8.32, scene-015 9.97) — QA should spot-check those three specifically for sufficient visible motion, and verify globally that nothing looks like a frozen still.
-- **Keyframes are composites (deviation #1 in manifest).** SDXL DreamShaperXL_Lightning text2img could NOT render two distinct original species/anchor colours in one frame (scene-001 tests gave two elephants; puppy came out cream not sky-blue even with img2img). So each keyframe = SDXL setting-only background (seed 4400+N, 6 steps, cfg 2.0, 1280×720 → 1920×1080) + locked Bobo/Ellie RGBA cutouts (rembg) staged at storyboard left/right/centre with soft contact shadows. Consequence: characters hold their locked sitting/standing portrait pose in every keyframe rather than each scene's described pose; all motion comes from I2V. This is the main thing for a human reviewer to look at.
-- **Bobo palette lock:** sky-blue fur #6EC5F5 achieved by deterministic hue-remap of SDXL cream fur (`build_characters.py::recolour_fur`); a cream chest patch/paws remain. **Ellie:** inner ears render pink, not the mint-green #70D6A5 accent (SDXL did not produce it).
-- **Setting props:** puddles/sky-reflection, the little spring, and the scene-012 trunk-spray/rainbow appear only where the SDXL background rendered them (scene-004 clearly shows the sky-mirror puddle); scene-012's rainbow is in the background, not attached to Ellie's trunk. Flag as minor visual deviation, not a safety issue.
-- **Timeline:** 15 × 12.0 s minus 2 × 0.8 s xfade = 178.4 s (−0.9 % vs 180 s target; within ±10 %).
-- **Audio mix:** Piper narration per scene (EN `en_US-lessac-medium`, HI `hi_IN-pratham-medium`, verbatim storyboard text; per-scene adaptive length-scale EN 0.726–1.00, HI 0.612–1.08 to fit 12.0 s — HI scene-015 at 0.612, HI scene-003 at 0.66, EN scene-005 at 0.726 are the fastest; QA should listen for rushed/clipped Hindi and words lost to the pause trimming). Voice note: no leading silence beyond 0.2 s; sentence silence 0.15 s. Rhyming-song bed is pre-ducked then summed at unity under narration (amix normalize=0). Per-scene audio spot-check: all 15 scenes audible in both languages, mean −12.9 to −14.8 dB, no silent scene.
-- **Subtitles:** ffmpeg here has no libass/drawtext, so captions are pre-baked RGBA bands overlaid after motion (both languages); sidecar SRTs carry the same clean windows. Devanagari shaping verified visually via Pillow 11.3 (`Devanagari Sangam MN.ttc`, no raqm but shaping correct); EN font Arial Rounded Bold. At xfade joins the outgoing band stops at cross-dissolve start and the incoming band starts at cross-dissolve end (verified: no double captions at 59.6 s / 60.4 s).
-- **Voices license open item:** Piper engine is MIT, but the two per-voice `.onnx` model licence terms were not verified offline (no licence file shipped with local models) — recorded as an open item for the approval gate; the rhyming song + mixed bed are original (license_type `original`, both in `license-records.json`). No other music/SFX assets were used (manifest `music_and_sfx` has only the 2 bed entries, both `rhyming_song: true`, `ducked_under_narration: true`).
-- **Environment:** ComfyUI 0.50.0 at 127.0.0.1:8188; ffmpeg 9.0.2; `.venv/bin/python` has rembg/onnxruntime/numpy/PIL; system `python3` 3.9.6 has PIL only. Run scripts from repo root.
+- **Run/scope:** video-005, run `bibhuti-20261229T110114Z`, Hindi-only (user override), **realistic Blender 5.3.1 EEVEE 3D** engine (NOT ComfyUI/LTX), stop-at-approval. Story: "टुन्नू और पहाड़ी की गूँज — मीठे बोलो, मीठा सुनो!" (kindness-echo). Cast: new `tunnu` (tiger, `#FF9B4A`, hm_psi registry voice) and `diya` (bunny, `#F7EBD7`, hf_beta registry voice), alternating one lead per shot (T T T T T D D T T D T T D T D).
+- **Render facts (measured):** `renders/video-005-hi.mp4` = 193.417 s (4642 frames), 1280x720, 24 fps, h264 yuv420p + AAC 48 kHz stereo 192k; loudness **-13.9 LUFS integrated, TP -2.4 dBFS, LRA 2.6**; programme = 15×13.0 s minus 4×0.4 s xfades = 193.4 s; fade-in 0.5 s / fade-out 0.7 s; xfade joins into scene-009/012/013/015 (outgoing scene-008/011/012/014); hard cuts elsewhere. **No burned-in subtitles** (verify on frames; `subtitles/hi.srt` = 15 cues, narration verbatim, final timeline).
+- **All 15 shots are real Blender renders:** `clips/scene-001..015.mp4` each 312 frames / 1280x720 / 24 fps / 13.0 s, component QA `decision=pass`, `lip_sync=true`, `burn_subtitles=false`; lead/env/action/emotion match the storyboard exactly (see manifest `scenes[]`). One lead character per shot; no static fallback. Rendering was done with `integrations/blender/scene_renderer.py`; the renderer was updated to honour `render.samples` (set `scene.eevee.taa_render_samples = 16`, default 64) — deviation D9.
+- **Narration:** Kokoro-82M Hindi voice `hf_alpha`, `lang='hi'`, speed 0.96 for 14 scenes; scene-002 nudged to 1.04 to fit 13.0 s (spoken 12.22 s) — D3. Per-scene wav 13.000 s, 0.2 s lead-in, loudnorm I=-16 TP=-2 per scene; visemes = `lipsync_adapter.generate_visemes(..., lang='hi')` acoustic fallback (Rhubarb is EN-only), 90–117 cues/scene. Per-scene overall mix RMS -16.2..-17.6 dBFS (all scenes audible).
+- **Background rhyming song:** original deterministic bed (`make-rhyming-song.py`, C major 100 BPM, 200 s) + pre-ducked mixed copy (`gen_music.py`): base 0.18 (~-39 dBFS, ~23 dB under voice -16 dBFS), **chorus lift 0.45 at scene-012 (142.2–154.8) and scene-014 (167.8–180.4) -> -30.3 dBFS (+8.7 dB)**, gentle 0.30 at scene-011 (129.6–142.6) and scene-013 (155.8–167.8) -> -33.9 dBFS, short join swells at the 4 xfade joins, 0.4 s ramps; back under at start of scene-009, scene-013 (lift starts 155.8), scene-015 (lift ends 180.4). Verified present in the final mix (least-squares gain ~0.8–1.0, corr 0.07–0.19 across all windows). License: `original` (record + inline manifest record).
+- **SFX:** separate `audio/sfx.wav` (193.4 s, 41 cues, peak 0.234, `audio/sfx-schedule.json`), only cartoon_sfx LIB keys at storyboard `time_offset_s`/`gain` mapped to the final timeline. Original (numpy synth). No spoken onomatopoeia.
+- **Deviations to adjudicate (9 in manifest):** D1 echo golden light-ripple FX not rendered (SFX + reactions carry it); D2 scene-005 bunny ear behind bush omitted (one lead per shot); D3 scene-002 Kokoro speed 1.04; D4 Kokoro-82M model/voice licence terms unverified offline (WARN); D5 characters built procedurally from registry (no reference-image files); D6 sidecar subtitles only; D7 engine/resolution/samples; D8 wave-1 re-render of scenes 001–004 (concurrent-batch interruption; all verified 312 frames/QA pass); D9 scene_renderer samples fix.
+- **Audio-format note:** narration wavs are mono 48 kHz; final mix is stereo 48 kHz AAC 192 kbps. Bed is 22050 Hz mono source, resampled to 48 kHz in assembly.
+- **Open items for gate:** accept composite/procedural "realistic 3D junior" look (procedural character builder, no external assets)? accept echo FX omitted (D1)? accept Kokoro licence WARN (D4)? Hindi ASR with whisper-base still has the known Perso-Arabic limitation — do register/gender/Devanagari/rhyme checks programmatically as prior runs.
 
 ## Failed approaches
-- SDXL text2img for whole-scene keyframes — rejected: cannot bind two species/colours (two elephants for scene-001), puppy always cream; img2img recolour at denoise ~0.5 also failed to move fur to blue. → Switched to background-only SDXL + locked rembg cutout composites.
-- PIL background keying (per-row backdrop colour interpolation + flood fill) for character isolation — failed: flood fill leaked into the subject; → installed `rembg` 2.0.61 into `.venv` (u2net model `~/.u2net/u2net.onnx`).
-- `rembg` not installed originally; `python3` (3.9.6) lacks numpy — must use `.venv/bin/python` for any character/rembg work.
-- Fixed sentence pauses in Piper fitting made length-scale sublinear (HI scene-006 stuck at 11.71 s, HI scene-003 plateaued 11.64 s at LS 0.618) → pause-aware fitting (sentence silence 0.15 s adjustable, 7 attempts, 11.7 s budget).
-- First render attempt failed FFmpeg exit 234: xfade timebase mismatch (overlay output 1/30 vs concat 1/1000000) → added `settb=AVTB` before/after overlay; second run OK.
-- First render cross-dissolved the two caption bands (double subtitles for 0.8 s at xfade) → overlay `enable` windows trimmed to clean scene time + SRT cues trimmed accordingly; re-rendered both languages.
-- Scene-002 background SDXL job timed out client-side (300 s) while the machine was shared; re-run succeeded (bg_seed 4402). No final gap remains.
-- `gen_manifest.py` first read character.json relative to the project dir → character fields null; fixed to read from repo root (bobo/ellie names, seeds, palettes now populated) and manifest regenerated.
+- **Two concurrent render batches + `rm -rf` of Blender temp frame dirs:** killed/invalidated in-flight frames, caused `ffmpeg: Error opening input ... f_%04d.png` (exit 254) and duplicate writers on the same clip. Fix: kill all, clean partials, one detached batch (`nohup … & disown`), never touch `/var/folders/.../T/blender_frames_*` while rendering.
+- **Background `tools.shell` job was not reliable for long renders** (got interrupted/competed). Use `nohup … & disown` + a foreground wait loop.
+- **Scene renderer ignored `render.samples`** (EEVEE default 64 → ~0.9 s/frame solo, 287 s per shot). Setting `scene.eevee.taa_render_samples = 16` cut it to ~3.5–4 min/scene with 3 workers; 11 scenes in 1060 s.
+- **ffmpeg filtergraph label bug:** `f"[{acur}]aresample..."` produced `[[ax14]]aresample` → "No option name near '48000'". Correct form is `f"{acur}aresample=...,aformat=channel_layouts=stereo[nar]"` then `[nar][bed][sfx]amix=...`.
+- **Kokoro `hf_alpha` with `lang='hi'`** works (24 kHz output, ~2.5 s/scene). Do not use Piper.
+- **Bundled `validate-storyboard.py`** requires `narration.en` → fails HI-only by design; use `projects/video-005/validate_storyboard_hi.py`.
+- **Don't assume `assets/music` bed is 48 kHz** — it's 22050 Hz mono; resample explicitly in the filtergraph.
 
 ## Artifacts
 | Path | What it is | State |
 |------|-----------|-------|
-| projects/video-004/renders/video-004-en.mp4 | Final EN render — 178.400 s, 1920×1080 30 fps h264 yuv420p + AAC 48 kHz mono, −14.34 LUFS, TP −1.28 dBTP | final |
-| projects/video-004/renders/video-004-hi.mp4 | Final HI render — 178.400 s, same format, −14.41 LUFS, TP −1.34 dBTP | final |
-| projects/video-004/asset-manifest.json | Asset contract: 15 scenes, 15/15 live_i2v, per-scene provenance, characters, voices, renders, subtitles, music+licenses, deviations | final |
-| projects/video-004/license-records.json | Original license records for rhyming-song-bed.wav + rhyming-song-bed-mixed.wav | final |
-| projects/video-004/images/scene-001..015.png | Composite SDXL backgrounds + locked cutouts, 1920×1080 | final |
-| projects/video-004/renders/live/scene-001..015_raw.mp4 | Raw LTX-Video I2V clips (97f@16fps, 768×448) | final |
-| projects/video-004/renders/_scenes/scene-001..015.mp4 | Time-fitted live clips (12.0 s, 30 fps, 1920×1080) | final |
-| projects/video-004/audio/en/scene-001..015.wav | EN narration (Piper lessac), 12.00 s each | final |
-| projects/video-004/audio/hi/scene-001..015.wav | HI narration (Piper pratham), 12.00 s each | final |
-| projects/video-004/subtitles/{en,hi}.srt | Sidecar SRTs, 15 cues each, post-xfade clean windows | final |
-| projects/video-004/overlays/{en,hi}/scene-001..015.png | Pre-baked RGBA caption bands (1920×1080) | final |
-| projects/video-004/assets/music/rhyming-song-bed.wav | Original background rhyming song, 184 s | final |
-| projects/video-004/assets/music/rhyming-song-bed-mixed.wav | Ducked (0.18) / lifted (0.45) / swell (0.30) mix summed under narration | final |
-| projects/video-004/assets/music/bed-envelope.json | Bed gain envelope + final-timeline windows | final |
-| projects/video-004/{keyframe-recipes,character-recipes,audio/voice-recipes,renders/live/i2v-recipes}.json | Stage provenance logs | final |
-| projects/video-004/subtitles/timeline.json | Caption cue timeline (post-xfade) | final |
-| projects/video-004/renders/{render.log,render-summary.json} | Render log + loudness summary | final |
-| projects/video-004/scripts/{build_characters,gen_keyframes,i2v_batch,gen_audio,gen_music,gen_subtitles,render_video,gen_manifest}.py | Deterministic pipeline scripts | final |
-| assets/characters/{bobo,ellie}/{ref-001.png,cutout-001.png,character.json} | Locked v1 character bibles + refs (bobo seed 4301, ellie seed 4302) | final |
-| assets/characters/cast.json | bobo/ellie reference + cutout paths added | final |
-| _fleet/local/handoffs/03-media-producer-to-qa-reviewer.md | This handoff | final |
+| `projects/video-005/renders/video-005-hi.mp4` | final Hindi render, 193.417 s, 1280x720 24 fps, h264 yuv420p + AAC 48 kHz, -13.9 LUFS, TP -2.4 (v2-realism) | final |
+| `projects/video-005/clips/scene-001..015.mp4` + `.qa.json` | 15 Blender 3D shots (312 frames each) re-rendered with 14-rule realism framework + component QA (pass, realism_checks) | final |
+| `projects/video-005/scenes/scene-001..015.json` | 15 scene-contract specs (VIDEO_005, hi, hf_alpha, burn_subtitles=false) | final |
+| `projects/video-005/audio/scene-001..015.wav` + `_visemes.json` | Kokoro HI narration (13.000 s each) + HI visemes | final |
+| `projects/video-005/audio/sfx.wav`, `sfx-schedule.json` | cartoon SFX track, 41 cues, 193.4 s | final |
+| `projects/video-005/audio/narration-fit.json` | per-scene spoken seconds / speed / viseme cue counts | final |
+| `projects/video-005/assets/music/rhyming-song-bed.wav` | required background rhyming song (original, 200 s, deterministic) | final |
+| `projects/video-005/assets/music/rhyming-song-bed-mixed.wav` | pre-ducked/lifted bed used in the render | final |
+| `projects/video-005/assets/music/bed-envelope.json` | gains, lift windows, timeline, xfade joins | final |
+| `projects/video-005/subtitles/hi.srt` (+ `.srt.meta.json`) | Hindi subtitle sidecar only (15 cues); NOT burned | final |
+| `projects/video-005/asset-manifest.json` | per-scene specs -> clips/QA/visemes/wav + music/SFX + licenses + deviations | final |
+| `projects/video-005/license-records.json` | 4 assets + warnings (Kokoro terms unverified) | final |
+| `projects/video-005/scripts/*.py` | reproducible pipeline (specs, audio, shots, music, sfx, srt, assemble, manifest) | final |
+| `projects/video-005/logs/` | per-scene render logs, `render-summary.json`, `assemble-ffmpeg.log` | final |
+| `config/character_registry.json` | added `tunnu` + `diya` entries | final |
+| `assets/characters/blender/tunnu.blend`, `diya.blend` | PBR-realism character blends, rebuilt with the updated character_builder.py (2026-12-29 19:19) | final (v2) |
+| `integrations/blender/scene_renderer.py` | 14-rule realism renderer; `render.samples` honouring re-applied (taa_render_samples=16) | final (v2) |
+| `_fleet/local/handoffs/03-media-producer-to-qa-reviewer.md` | this handoff | final |
 
 ## Acceptance criteria
-- [ ] `qa-report.json` verdict present; every manifest asset list (keyframes, live raw clips, fitted clips, EN+HI audio, overlays, SRTs, music, renders) verified to exist and match the manifest paths.
-- [ ] Live-motion check: sampled frames across each `renders/_scenes/scene-0NN.mp4` show real motion (not a still); scene-013 / scene-007 / scene-015 explicitly examined.
-- [ ] Child-safety review of all 15 keyframes + sampled frames from both renders (ages 2-6, no scary/unsafe/derivative content; bobo/ellie originality note checked).
-- [ ] Bilingual review: EN and HI narration both complete, no silent scene, Hindi text/audio pronunciation sanity (flag the fastest-paced HI scenes 015/003/014 if rushed).
-- [ ] Subtitle review: 15 cues per language, text matches storyboard narration verbatim, no double-caption at xfade joins (59.2–60.0, 118.4–119.2 s), Devanagari legible.
-- [ ] Audio: both renders ≈ −14 LUFS (measured −14.34 / −14.41), TP ≤ −1 dBTP (−1.28 / −1.34), rhyming song audible under narration with duck/lift envelope.
-- [ ] Licensing: `check-licenses.py` and `check-rhyming-song.py` both PASS; voices-model licence open item escalated or accepted as documented gap.
-- [ ] `04-qa-reviewer-to-studio-coordinator.md` exists with required sections; ledger R3 row updated.
+- [ ] `qa-report.json` verdict + per-check evidence; every manifest `deviations` item (D1–D9) adjudicated.
+- [ ] Independent verify: 193.4 s ±0.1 s, 1280x720 24 fps h264 yuv420p + AAC 48 kHz, loudness ≈ -14 LUFS (≥ -16), TP ≤ -1.
+- [ ] Independent verify: all 15 clips are Blender-rendered (312 frames, QA pass, frame-diff motion non-zero, one lead/environment/action per storyboard), no still fallback.
+- [ ] Independent verify: 15 narration wavs non-silent + visemes present; per-scene audio audible; no spoken onomatopoeia; Hindi register तुम / gender / Devanagari / chorus identical at scene-012 & scene-014.
+- [ ] Independent verify: rhyming-song bed present in final mix, ducked under narration base, lifted clear at scene-012 & scene-014, gentle at scene-011 & scene-013, back under at scene-009/013/015 starts; license record valid.
+- [ ] Independent verify: no burned-in subtitles (frame inspection); `subtitles/hi.srt` 15 cues match narration verbatim.
+- [ ] `check-licenses.py` and `check-rhyming-song.py` pass; Kokoro licence WARN noted.
+- [ ] v2-realism: every `.qa.json` carries `realism_checks` (all applicable true, burn_subtitles false); `planar_reflection` N/A accepted on sunny_hill/magic_forest (D11); `hdri_sky` reported as `procedural_hdri_multiple_scattering` (D12); D10 realism re-render accepted.
+- [ ] `metadata/` package built (Hindi-only: `description_hi`, made_for_kids=true, synthetic-media policy); ledger R3 done; `04-qa-reviewer-to-studio-coordinator.md` written; nothing uploaded; approval gate closed.
 
 ## Open questions
-- Voice model licence terms (Piper `en_US-lessac-medium`, `hi_IN-pratham-medium`) unverified offline — is the approval gate OK with this documented gap, or is a licence check required before publish?
-- Character staging in keyframes is the locked portrait pose (composite tradeoff). Does the human reviewer accept this as "live cartoon" quality, or should a follow-up run attempt per-scene pose prompts with the locked cutouts / a character LoRA?
-- Setting props (puddles, spring, trunk-spray rainbow in scene-012) depend on SDXL background output — scene-012's rainbow is in the background, not tied to Ellie's trunk. Acceptable as-is or flagged for re-generation?
+- Accept the procedural Blender "realistic 3D junior" look (registry-driven characters, environment built by `scene_renderer.py`) as the realistic-3D deliverable?
+- Accept D1 (echo light-ripple FX omitted; SFX + reactions carry the echo beat)?
+- Accept D4: Kokoro-82M model/voice-pack licence terms unverified offline (recorded as `original` synthetic output with tool named + WARN)?
+- Duration 193.417 s vs storyboard target 195.0 s: 4 xfades (0.4 s) shorten the programme to 193.4 s, inside the 180–300 s band and within ±1% of target — confirm acceptable.
+- Scene-002 narration speed 1.04 (vs 0.96) — minor, confirm acceptable.

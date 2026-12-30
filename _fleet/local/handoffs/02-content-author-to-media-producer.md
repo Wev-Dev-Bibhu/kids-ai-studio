@@ -1,77 +1,106 @@
 # Handoff: content-author -> media-producer
 
-- **Task:** Build and render video-004 (second WonderTales World episode, **LIVE CARTOON**, bilingual EN+HI, 16:9) from the approved topic, English master + Hindi transcreation scripts and the live-I2V storyboard (15 scenes × 12 s = 180 s).
+- **Task:** Build **video-005** (run `bibhuti-20261229T110114Z`) — **Hindi-only, realistic Blender 3D** — from `projects/video-005/storyboard.json`: 2 brand-new 3D characters (`tunnu`, `diya`), 15 single-lead Blender shots, Kokoro HI narration (one narrator `hf_alpha`), HI lip-sync visemes, cartoon SFX track, ducked background rhyming-song bed, `hi.srt` sidecar, final `projects/video-005/renders/video-005-hi.mp4`.
 - **Status:** ready
 
 ## Objective
-Generate, for run `bibhuti-20261225T145020Z`, one ComfyUI SDXL keyframe + one LTX-Video image-to-video live clip per storyboard scene, EN and HI Piper narration per scene, the ducked original rhyming-song bed, and two rendered films (`video-004-en.mp4`, `video-004-hi.mp4`) sharing the same live video track — driven entirely by `projects/video-004/storyboard.json`, with no further creative input.
+Turn the build-ready storyboard into a rendered Hindi 3D video: add the 2 new characters to `config/character_registry.json`, build their `.blend` files, generate Kokoro HI narration + visemes per scene, render ONE Blender 5.3.1 EEVEE shot per scene using exactly the storyboard's `character_id` / `environment_id` / `action{type,emotion,camera}` / `animation{body_action,facial_expression,lip_sync}` / `duration_seconds`, then assemble the 15 shots (4 xfades at 0.4 s) under the ducked rhyming-song bed + SFX with NO burned subtitles, and emit the asset manifest, license records, and `audio/sfx.wav` + `subtitles/hi.srt`.
 
 ## Output format
-Produce into `projects/video-004/` per `production-order.asset_contract`:
-- `images/{scene_id}.png` — 15 SDXL keyframes (`scene-001`…`scene-015`), 16:9, 1920×1080 (or 768×448 gen then upscale), from `visual_description` + the cast prompts/seeds.
-- `renders/live/{scene_id}_raw.mp4` — raw LTX-Video I2V clip per scene: **97 frames @16 fps = 6.06 s**, `--steps 8 --width 768 --height 448 --seed <i2v.seed_hint>` and `--prompt "<motion_prompt>"` (verbatim).
-- `renders/_scenes/{scene_id}.mp4` — time-fitted live clip: ~1.98× gentle slow (97f→12.0 s) resampled to 30 fps, upscaled to 1920×1080. No hard loops; if a clip cannot reach 12 s within ~2× slow, flag it — do NOT substitute a pan/zoom still.
-- `audio/en/{scene_id}.wav` (Piper `en_US-lessac-medium`) from `narration.en`; `audio/hi/{scene_id}.wav` (Piper `hi_IN-pratham-medium`) from `narration.hi`.
-- `assets/music/rhyming-song-bed.wav` (+ license record) — original, deterministic instrumental from the chorus in `background_song_note`; ducked under narration, lifted clear at scene-006 / scene-011 / scene-015 (+ light swell at scene-012).
-- `subtitles/en.srt` + `subtitles/hi.srt` (sidecars; burn-in pre-baked/overlaid if this ffmpeg lacks libass).
-- `renders/video-004-en.mp4` + `renders/video-004-hi.mp4` — H.264 yuv420p + AAC 48 kHz, 1920×1080, 30 fps, 180 s, ~−14 LUFS.
-- `asset-manifest.json` (per scene: keyframe, raw + fitted live clip, `animation{model, frames, fps, steps, width, height, seed, motion_prompt, live_i2v: true}`, audio paths, transition) and `license-records.json`.
+All under `projects/video-005/` (paths from `production-order.json -> asset_contract`):
+- `scenes/<scene_id>.json` — one Blender scene spec (`core/workflow/scene_contract.schema.json` shape) per storyboard scene; `episode_id` = `VIDEO_005` (or `video-005`), `duration` = the scene's `duration_seconds`, `fps: 24`, `dialogue.language: "hi"`, `dialogue.voice_id: "hf_alpha"`, `dialogue.spoken_onomatopoeia: false`, `render.burn_subtitles: false`, `width: 1280`, `height: 720`, `samples: 16`. Copy `character_id`, `environment_id`, `action`, `animation` verbatim from the storyboard.
+- `audio/<scene_id>.wav` (Kokoro HI, fitted to `duration_seconds`) + `audio/<scene_id>_visemes.json` (`lipsync_adapter.generate_visemes(wav, out_json, lang="hi")`).
+- `clips/<scene_id>.mp4` (1280x720, 24 fps) + `clips/<scene_id>.qa.json` (Blender component QA).
+- `audio/sfx.wav` (cartoon_sfx LIB keys scheduled at the storyboard's `sfx[].time_offset_s` / `gain`; see the per-scene SFX list in the storyboard).
+- `assets/music/rhyming-song-bed.wav` (+ pre-ducked bed) built from the chorus below; `license-records.json`.
+- `subtitles/hi.srt` sidecar only — **no burned-in caption band**.
+- `renders/video-005-hi.mp4` (H.264 yuv420p + AAC 48 kHz; loudnorm ~-14 LUFS / TP -1).
+- `asset-manifest.json` (per scene: scene_contract path, clip path, QA path, character_id, environment_id, action, animation, visemes, narration wav, render config; + background song, SFX, license, deviations).
+- `license-records.json` (music bed, SFX synth, Kokoro voice — note any unverified terms as a documented WARN).
+- Handoff `_fleet/local/handoffs/03-media-producer-to-qa-reviewer.md` per `HANDOFF.template.md`.
 
 ## Sources and tools
-- **Build contract (single source of truth):** `projects/video-004/storyboard.json`. Per scene read: `duration_seconds` (12), `characters[]`, `environment`, `visual_description` (still frame), `narration.en`, `narration.hi`, `transition`, `camera{motion,strength,focus}`, `character_motion[]`, `fx[]`, `motion_prompt`, `i2v{frames,fps,seed_hint}`, `assets{}`. Top-level: `character_cast` (prompts + seeds), `props`, `background_song_note`, `animation_direction`.
-- **Voice text:** `script-en.json` (`segments[]`, EN master) and `script-hi.json` (`segments[]`, HI transcreation, register `तुम`, same ids seg-01…seg-15). Storyboard `narration.en/.hi` are identical to the segment texts.
-- **Run contract:** `projects/video-004/production-order.json` — `scene_animation_contract.required_fields`, `animation_direction.toolchain` (`integrations/comfyui/studio_gen.py`, `integrations/comfyui/animate_i2v.py`, ComfyUI at 127.0.0.1:8188), `asset_contract`, provenance contract, palette, "no static-image-motion fallback".
-- **Character anchors:** `assets/characters/cast.json` — `bobo` (seed 4301) and `ellie` (seed 4302) were ADDED by content-author; use those prompts/seed unchanged for every keyframe. Style suffix + negative in `cast.json.style`.
-- **Topic rationale / visual FX:** `projects/video-004/topic.json`, `assets/style-guide.md` (Style #5).
-- **Prior-run shape (contract only):** `projects/video-003/`, `_fleet_prev/video-003-run/` (HI-only, still images — do NOT reuse its pipeline shape; this run is live I2V + bilingual).
-- **Note:** `~/Downloads/wondertales_world_ai_agent_brief.md` was NOT found on disk this run (`MISSING`); all needed universe/palette/cast data came from `production-order.json`, `assets/style-guide.md` and `assets/characters/cast.json`.
+- **Storyboard (the contract):** `projects/video-005/storyboard.json` — 15 scenes, 13 s each, `narration.hi` only, full 3D scene contract, `character_cast`, `narration_voice`, `background_song_note`.
+- **Master script:** `projects/video-005/script-hi.json` — segments mirror the storyboard 1:1 (same text); `characters[]` carries the registry fields; `chorus`, `background_song_note`.
+- **Run contract:** `projects/video-005/production-order.json` (animation_direction, voice_direction, sfx_direction, subtitle_direction, scene_contract, asset_contract, duration_note).
+- **Enums / schema:** `core/workflow/scene_contract.schema.json`; `integrations/blender/scene_renderer.py` (envs: meadow / magic_forest / pond / sunny_hill; actions: WALK_LOOP, RUN_LOOP, JUMP, WAVE, TALK_IDLE, LAUGH, THINK, SURPRISE, DANCE_LOOP, SIT_IDLE; emotions: happy, surprised, curious, sad, excited, neutral; cameras: WIDE_SHOT, MEDIUM_SHOT, CLOSE_UP, TRACKING_SHOT).
+- **Character registry:** `config/character_registry.json` — add `tunnu` and `diya` before building. Registry entries (from `script-hi.json -> characters[]`):
+  - `tunnu` — `character_id: "TUNNU_001"`, name `{"en":"Tunnu","hi":"टुन्नू"}`, `species_preset: "tiger"`, `primary_color "#FF9B4A"`, `secondary_color "#FFE9B8"`, `accent_color "#7A4A2B"`, `eye_color "#2E1C10"`, `scale 0.85`, `voice_profile {"hi":"hm_psi","lang":"hi","speed":0.96}` (en voice unused this run).
+  - `diya` — `character_id: "DIYA_001"`, name `{"en":"Diya","hi":"दिया"}`, `species_preset: "bunny"`, `primary_color "#F7EBD7"`, `secondary_color "#FFB6D9"`, `accent_color "#70D6A5"`, `eye_color "#3A2416"`, `scale 0.82`, `voice_profile {"hi":"hf_beta","lang":"hi","speed":0.96}`.
+- **Proven pattern to copy:** `projects/pilot-3d-001/run_pilot.py` (build → Kokoro → visemes → Blender shots → SFX → xfade → ducked bed → loudnorm) and `projects/pilot-3d-001/SC001.json`. `integrations/blender/character_builder.py`, `integrations/blender/scene_renderer.py`, `integrations/blender/lipsync_adapter.py`.
+- **Voice:** Kokoro-82M (`integrations/tts/models/kokoro/kokoro-v1.0.onnx` + `voices-v1.0.bin`), `lang="hi"`, `speed 0.96`, narrator `hf_alpha` for ALL 15 scenes; post-process like `integrations/tts/kokoro_video004.py` (highpass ~75 Hz, warmth EQ, loudnorm I=-16 TP=-2 per scene; final mix I=-14 TP=-1). **Do NOT use Piper.**
+- **SFX:** `integrations/tts/cartoon_sfx.py` — `LIB` keys only: `boing, hop, drip, bubble, pop, thump, wheee, splash, spray, squelch, sparkle, question`. The storyboard already schedules each cue (`time_offset_s`, `name`, `gain`).
+- **Validator (HI-only shape):** `python3 projects/video-005/validate_storyboard_hi.py` (do NOT use `.opencode/skills/storyboard-planning/scripts/validate-storyboard.py` unmodified — it requires `narration.en`, which is waived this run).
 
 ## Boundaries
-- Cast is locked at 2 characters: `bobo` (sky-blue puppy) and `ellie` (pink baby elephant). Do not add Zuzu/Tiko or other roster characters; do not change colours/species between scenes.
-- The puddles, the bubbling spring and the trunk-spray rainbow are scenery/FX, not characters.
-- No still-image pan/zoom fallback; if an I2V clip fails, retry once with adjusted seed/prompt, then record the gap and flag the scene.
-- Bilingual both languages complete (no waiver). Subtitles sidecar; do not invent narration text — use storyboard narration verbatim.
-- Original assets only (original characters/music/lyrics); no logos/copyrighted designs.
-- Stop when media is produced and rendered; `qa-reviewer` is the next owner. No publish/upload — approval gate is closed.
+- **Hindi-only:** master = `script-hi.json`; no `script-en.json`; do NOT add `narration.en`. **One narrator voice `hf_alpha` for all 15 scenes** (the `voice_profile`s on the characters are registry/optional-future-dialogue only — do not switch voices per scene).
+- **One lead character per shot.** `characters == [character_id]` in every scene; render exactly that one character. Never put both Tunnu and Diya in the same Blender shot (e.g. no paw/ear of the other character; in scene-005 the "bunny ear behind the bush" is atmosphere only — skip or keep as a bush sparkle if it risks reading as a second character). The **echo (गूँज) is NOT a character** — it is a soft golden light-ripple FX (optional) plus the `sparkle`/`boing` SFX; never build an "echo character".
+- **No spoken onomatopoeia** in any narration/viseme text — the storyboard narration is already clean; do not edit narration. Quoted echo words ("नमस्ते, पहाड़ी!", "कौन है?", "हट जाओ!", "तुम बहुत सुंदर हो!") are real words, not SFX.
+- **No burned subtitles:** `hi.srt` sidecar only; `render.burn_subtitles=false`.
+- **No static fallback:** every scene is a real Blender 3D shot via `scene_renderer.py`; on failure retry, then record the gap.
+- **Do not change** scene ids, order, `duration_seconds`, `character_id`, `environment_id`, `action`, or `narration.hi` without recording a deviation in the manifest + handoff (the storyboard and validator are aligned). If a rig limitation forces a different supported action, it must still be an enum value and be logged.
+- **Duration:** sum of `duration_seconds` = **195.0 s** (3.25 min); 4 xfade joins of 0.4 s (after scene-008, scene-011, scene-012, scene-014) → ~**193.4 s** assembled — must stay ≥180 s.
+- Stop at the approval package; do not upload.
+- Not your job: rewriting story/Hindi, new characters, changing pillar/template.
 
 ## Context digest
-- Run `bibhuti-20261225T145020Z`, project video-004, second WonderTales World episode, first **live-cartoon** (I2V) and first bilingual episode since video-001. Prior: v001 rhymes EN+HI, v002 educational HI-only, v003 moral story HI-only ("Zuzu and the Twinkling Star").
-- **Pillar = "discovery & adventure"** (varied from all prior). Template = "discovery-trail". **Topic:** EN "Bobo, Ellie and the Puddle Trail — Splish! Splash!" / HI "बोबो, एली और पोखरों की पगडंडी — छपाक! छपाक!" — after rain, Bobo finds the sky inside a puddle; he and Ellie follow the puddle trail to the top of a little hill, hear "drip-drop", discover a bubbling spring, learn puddles come from rain water flowing down from the hill, Ellie sprays her trunk and a tiny rainbow appears. Original; not a repeat of video-003 (no star, no night, fresh cast, daytime).
-- **Cast (2, ≤3):** `bobo` — sky-blue puppy (#6EC5F5), cream muzzle/paws, floppy ears, seed 4301; `ellie` — soft-pink baby elephant (#FF9FD2), mint inner ears, curly trunk, seed 4302. Both added to `assets/characters/cast.json`. Hindi grammar: बोबो masculine (पिल्ला), एली feminine (हथनी).
-- **Story structure / 15 scenes × 12 s = 180 s** (target 3 min, 0% drift; band 180–300 s): 1 greeting → 2 Bobo + puddle → 3 Ellie → 4 "the sky is in the puddle!" → 5 puddle trail → 6 **CHORUS 1 (xfade)** → 7 trail stops → 8 drip-drop, ears up → 9 the little spring → 10 discovery-rhyme → 11 **CHORUS 2 (xfade)** → 12 trunk fountain + tiny rainbow → 13 takeaway → 14 back down, sky still in the puddle → 15 **CHORUS 3 + goodbye (fade)**.
-- **Live-animation timeline:** all scenes are exactly 12 s so one 97-frame LTX clip (6.06 s @16 fps) time-fits at ~1.98× slow — inside the production-order ~2× limit; do not extend a scene past 12 s. Scene motion arc: hop/splash, tail wag, ear flop, trunk wave/walk, dance, spring bubbles, trunk-spray fan + rainbow, wave goodbye. Transitions: fade at scene-001, xfade at scene-006 and scene-011, fade at scene-015, cut elsewhere.
-- **Background rhyming song (gate):** chorus is identical at seg-06/seg-11/seg-15 — EN "Puddle, puddle, splishy-splash! / Hop in the middle — splash, splash, splash! / Puddle, puddle, sky so blue, / Bobo and Ellie splash with you!"; HI "पोखर, पोखर, छल-छल-छल! / कूदो बीच में, छप-छप-छप! / ऊपर नीला आसमान, / बोबो-एली का मस्ती-गान! / आओ, आओ, साथ चलो, / छपाक-छपाक मस्ती करो!". Mix instrumental bed ducked ~−14 to −16 LUFS under narration; lift ~8 dB clear at scene-006 (0:60–1:12), scene-011 (2:00–2:12), scene-015 (2:48–3:00), light swell at scene-012 (2:12–2:24). Scene N starts at (N−1)×12 s. License record required.
-- **Pacing:** spoken segments EN ≈2.3–2.6 words/s, HI ≈2.2–2.5 words/s; the 3 chorus segments are sung/slower (~1.7–1.9 w/s) — that is intentional, leave room for sing-along.
-- **Validation:** this harness had NO shell/python3, so the real validator could not be executed; a JS replica of `validate-storyboard.py` over the on-disk values returns `OK: 15 scenes, total 180.0s` and `OK: duration within 10% of 3 min target`. If you have a shell, please re-run `python3 .opencode/skills/storyboard-planning/scripts/validate-storyboard.py projects/video-004/storyboard.json projects/video-004/script-en.json` to confirm.
+- **Run:** `bibhuti-20261229T110114Z`, project `video-005`, Hindi-only override, realistic Blender 3D engine, stop-at-approval. Prior episodes: video-001 rhymes, video-002 educational, video-003 Zuzu & the Twinkling Star (moral), video-004 Bobo/Ellie puddle trail (discovery). **This pillar: `adventure & kindness`**; template `kindness-echo adventure`.
+- **Story:** "टुन्नू और पहाड़ी की गूँज — मीठे बोलो, मीठा सुनो!" (Tunnu and the Hill's Echo — Speak Sweet, Hear Sweet!). Tunnu the tiger cub hears his "नमस्ते!" echoed back on Sunny Hill → searches → meets Diya the bunny in the Magic Forest → she explains the hill returns whatever you say → Tunnu shouts "ये मेरी पहाड़ी है! हट जाओ!" and the cross words come back → face falls, sits down sad (mild consequence) → Diya: "मीठे बोल दो, मीठा सुनो!" → Tunnu says "तुम बहुत सुंदर हो!" and the hill answers sweetly → joy jump → chorus ×2 → pond echo → takeaway: "जैसा बोलोगे, वैसा सुनोगे — मीठे बोलो, मीठा सुनो!"
+- **Cast (2, new, ≤3):** `tunnu` (टुन्नू, tiger, masculine बाघ, orange/cream/brown, `#FF9B4A`) and `diya` (दिया, bunny, feminine खरगोश, cream/pink/mint leaf flower, `#F7EBD7`). Not zuzu/ducky/bobo/ellie. They alternate scene-by-scene: `T T T T T D D T T D T T D T D` (T=tunnu, D=diya).
+- **Scene slate (15 × 13 s = 195 s; 419 narration words; 24–32 words/scene at 1.85–2.46 words/s):**
+  | scene | lead | env | action / emotion / camera | transition-out | narration gist |
+  |---|---|---|---|---|---|
+  | scene-001 | tunnu | meadow | WALK_LOOP / happy / WIDE_SHOT | fade | hello + Wonder Meadow hook (title space upper third) |
+  | scene-002 | tunnu | meadow | WAVE / happy / CLOSE_UP | cut | introduce Tunnu ("कहो — नमस्ते, टुन्नू!") |
+  | scene-003 | tunnu | sunny_hill | WALK_LOOP / curious / TRACKING_SHOT | cut | climbs hill, calls "नमस्ते, पहाड़ी!", echo returns |
+  | scene-004 | tunnu | sunny_hill | SURPRISE / surprised / MEDIUM_SHOT | cut | looks around, calls "कौन है?", echo returns |
+  | scene-005 | tunnu | magic_forest | RUN_LOOP / curious / TRACKING_SHOT | cut | runs into Magic Forest, hears a giggle |
+  | scene-006 | diya | magic_forest | JUMP / excited / MEDIUM_SHOT | cut | introduce Diya (hops out of bush, "कहो — नमस्ते, दिया!") |
+  | scene-007 | diya | magic_forest | THINK / curious / MEDIUM_SHOT | cut | Diya realises: "वो तो पहाड़ी की गूँज है!" |
+  | scene-008 | tunnu | sunny_hill | TALK_IDLE / neutral / MEDIUM_SHOT | **xfade** | cross words "हट जाओ!" echo back; face falls |
+  | scene-009 | tunnu | sunny_hill | SIT_IDLE / sad / CLOSE_UP | cut | sits sad; Diya's voice off-screen: "पहाड़ी तो सिर्फ़ हमारे बोल लौटाती है" |
+  | scene-010 | diya | sunny_hill | TALK_IDLE / happy / MEDIUM_SHOT | cut | Diya teaches: "मीठे बोल दो, मीठा सुनो!" |
+  | scene-011 | tunnu | sunny_hill | JUMP / happy / MEDIUM_SHOT | **xfade** | gentle words come back sweet; happy jump |
+  | scene-012 | tunnu | sunny_hill | DANCE_LOOP / happy / WIDE_SHOT | **xfade** | **CHORUS 1** (24 words, sung) |
+  | scene-013 | diya | pond | LAUGH / happy / MEDIUM_SHOT | cut | pond echo across the water; Diya laughs |
+  | scene-014 | tunnu | meadow | DANCE_LOOP / happy / WIDE_SHOT | **xfade** | **CHORUS 2** (identical 24 words, sung) |
+  | scene-015 | diya | meadow | WAVE / happy / CLOSE_UP | fade | takeaway + goodbye ("जैसा बोलोगे, वैसा सुनोगे!") |
+  All 10 action types, all 6 emotions, all 4 cameras, all 4 environments are exercised. Single-lead cast alternates as above.
+- **Chorus / background rhyming song (gate condition):** `गूँज, गूँज, मीठी गूँज! / पहाड़ी बोले — सुनो, सुनो! / मीठे बोलो, मीठा पाओ, / प्यारी गूँज गुनगुनाओ! / आओ, आओ, साथ चलो, / मीठी बातें सब मिल बोलो!` — IDENTICAL narration text at scene-012 and scene-014 (no lead-in inside narration; "सब मिलकर गाओ!" / "एक बार फिर से!" are only visual cues in the description — do not add them to audio). Mix the bed DUCKED well under narration in every scene; **lift it clear at scene-012 and scene-014**, gentle small lift at scene-011 and scene-013; swell across the 4 xfade joins (after 008, 011, 012, 014); be back under narration at the start of scene-009, scene-013 and scene-015. Original deterministic composition (stdlib, music-and-licensing skill) + license record. QA verifies presence + ducking + license.
+- **SFX:** each scene's `sfx[]` lists `{time_offset_s, name, gain}` with only LIB keys (`hop`, `sparkle`, `question`, `boing`, `pop`, `wheee`, `bubble`, `splash`). They sit on a separate `audio/sfx.wav` track; `question` marks the "who is that?" beats (scene-004, scene-007), `boing` the two echo bounces (scene-006 hop, scene-008 sharp echo).
+- **Hindi notes for QA hand-off:** register `तुम` (no `आप`); `टुन्नू` masculine, `दिया` feminine, `पहाड़ी`/`आवाज़`/`गूँज` feminine; no Latin letters; no spoken onomatopoeia; all scene narration 1.85–2.46 words/s at 13 s.
+- **Validation evidence (content-author):** `python3 projects/video-005/validate_storyboard_hi.py` — result reported by content-author in the run summary; HI-only shape (`narration.en` waived per `production-order.language_override`).
 
 ## Failed approaches
-- No shell / no `python3` / no filesystem in Code Mode `execute` (fetch also blocks `file://`); the Atlas browser bridge only reads a file:// tab in 6000-char windows, too small for a 35 KB JSON parse. Do not burn time trying to run the validator without a shell — re-run it once from media-producer/QA if available.
-- `~/Downloads/wondertales_world_ai_agent_brief.md` missing (also missing for video-003) — don't wait on it; use production-order + style-guide + cast.json.
-- Subagent spawning from content-author is depth-limited in this harness.
-- Do not design scenes > 12 s: a 97-frame LTX clip covers at most ~12.1 s at 2× slow; splitting was avoided by planning 15 × 12 s.
+- **`validate-storyboard.py` (bundled) requires `narration.en`** → it FAILS on this HI-only storyboard by design. Use `projects/video-005/validate_storyboard_hi.py` (same checks + 3D contract + HI-only parity). Do not "fix" it by adding English narration.
+- **Lead-in text inside chorus narration** (e.g. "सब मिलकर गाओ!" prefixed to one chorus scene) broke chorus-identity → chorus narration is now the identical 24-word chorus at scene-012 and scene-014. Do not add lead-ins to audio.
+- **Old ComfyUI/LTX storyboard contract** (`camera.motion` pan/zoom, `character_motion[]`, `fx[]`, `layers`) is NOT this run — use the Blender scene contract (`character_id`, `environment_id`, `action{type,emotion,camera}`, `animation{body_action,facial_expression,lip_sync}`).
+- **Reusing zuzu/ducky/bobo/ellie** blends/ids is forbidden this run (new characters per story).
+- **Two characters in one shot** is not supported by the Blender renderer — the storyboard alternates Tunnu/Diya scene-by-scene; don't composite the other character in.
+- **Do not use Piper** (deprecated); use Kokoro HI.
 
 ## Artifacts
 | Path | What it is | State |
 |------|-----------|-------|
-| `projects/video-004/topic.json` | ranked candidates (8); recommended `bobo-ellie-puddle-trail`, pillar "discovery & adventure" | final |
-| `projects/video-004/script-en.json` | English master script, 15 segments, 442 words (excl. standalone dashes), chorus rhyme_group | final |
-| `projects/video-004/script-hi.json` | Hindi transcreation, 15 segments keyed identically, register `तुम`, 416 words | final |
-| `projects/video-004/storyboard.json` | 15-scene plan §8 contract + full live-I2V contract (camera, character_motion, fx, motion_prompt, environment, i2v hints) | final |
-| `assets/characters/cast.json` | added `bobo` (seed 4301) and `ellie` (seed 4302) anchors | final |
-| `projects/video-004/production-order.json` | run contract (read-only) | final |
+| `projects/video-005/topic.json` | ranked topic candidates; top = `tunnu-diya-hill-echo` (4.75/5, recommended), MATERIAL differentiator, 8 candidates | final |
+| `projects/video-005/script-hi.json` | Hindi master script: 15 segments (same text/ids as storyboard), chorus, moral, safety_notes, characters[] (species_preset + colors + Kokoro HI voice_profile), narration_voice, background_song_note | final |
+| `projects/video-005/storyboard.json` | 15-scene, 195 s, Blender-3D-contract storyboard (one lead + one env + action/animation enums + sfx + transition + motion_prompt per scene) | final |
+| `projects/video-005/validate_storyboard_hi.py` | HI-only storyboard validator (run with `python3 projects/video-005/validate_storyboard_hi.py`) | final |
 | `_fleet/local/handoffs/02-content-author-to-media-producer.md` | this handoff | final |
+| `projects/video-005/production-order.json` | run contract (reference) | final |
 
 ## Acceptance criteria
-- 15 keyframes (`images/scene-001.png`…`scene-015.png`) + 15 raw I2V clips + 15 fitted 12.0 s live clips at 1920×1080 / 30 fps; every scene is live-I2V sourced (`live_i2v: true` in manifest).
-- 15 EN + 15 HI narration clips from storyboard narration verbatim, each timed to 12 s.
-- Original ducked `assets/music/rhyming-song-bed.wav` with license record; lifts at scene-006/011/015.
-- `renders/video-004-en.mp4` and `renders/video-004-hi.mp4`: 1920×1080, 30 fps, H.264 yuv420p + AAC 48 kHz, 180 s (±10%), transitions exactly as declared (fade / xfade / cut), ~−14 LUFS.
-- `asset-manifest.json` + `license-records.json` complete; each scene_id maps to keyframe, live clip, audio_en, audio_hi, transition, animation block.
-- Character identity consistent (Bobo sky-blue puppy; Ellie pink elephant) across all 15 scenes; original assets only.
+- `config/character_registry.json` has new entries `tunnu` (tiger) and `diya` (bunny); `assets/characters/blender/tunnu.blend` and `diya.blend` built from it.
+- 15 scene specs (`scenes/<scene_id>.json`) copy `character_id`, `environment_id`, `action`, `animation`, `duration` from the storyboard; render `1280x720@24fps`, `burn_subtitles=false`, `dialog.language="hi"`, `voice_id="hf_alpha"`.
+- 15 narration wavs (Kokoro HI `hf_alpha`, fitted to 13.0 s each) + 15 visemes JSONs; every scene lip-syncs and acts per its enum.
+- 15 Blender-rendered clips with component QA JSONs; no static fallback (record any retry/deviation).
+- `audio/sfx.wav` uses only LIB keys at storyboard offsets; rhyming-song bed exists and is audibly ducked under narration, lifted at scene-012 and scene-014; `license-records.json` present.
+- `renders/video-005-hi.mp4`: ~193.4 s (≥180 s), 1280x720 24 fps H.264 yuv420p + AAC 48 kHz, loudness ≈ -14 LUFS, no burned captions; `subtitles/hi.srt` sidecar.
+- `asset-manifest.json` maps every scene to its spec/clip/QA/visemes/wav + render config and lists deviations; `03-media-producer-to-qa-reviewer.md` written per template; ledger row R2 updated.
+- Nothing uploaded; approval gate stays closed.
 
 ## Open questions
-- Confirm `bobo`/`ellie` anchors in `cast.json` look right on the first keyframe before batch-running all 15 (two-character consistency is the main visual risk; no reference images exist for them — consider generating one style-ref each).
-- Background-song generator: use the music-and-licensing skill's deterministic stdlib bed from the chorus; if unavailable, synthesize from the chorus metre and record as original.
-- Subtitle burn-in availability on this ffmpeg (no libass per prior notes) — use sidecars + pre-baked overlay if needed.
-- Project-context append: the project-context guard blocked both `edit` and `write` on `~/.config/opencode/project-context/kids-ai-studio-2be35d79/kids-ai-studio_CONTEXT.md` and content-author had no shell for `cat >>` — orchestrator (or whoever has a shell) should append this handoff's Context digest as the Phase 1 dated entry.
-- Real validator run pending a shell (see Failed approaches): run `python3 .opencode/skills/storyboard-planning/scripts/validate-storyboard.py projects/video-004/storyboard.json projects/video-004/script-en.json` from the repo root and expect `OK: 15 scenes, total 180.0s` + `OK: duration within 10% of 3 min target`.
+- **Character voice vs narrator:** resolved — all 15 scenes use one narrator `hf_alpha` (quoted lines stay in narrator voice). If you deliberately choose per-character voices, record it as a deviation (it will change no text, only `voice_id`).
+- **Echo FX:** the golden light-ripple is optional; if the renderer has no ripple prop, the `sparkle`/`boing` SFX + Tunnu's/Diya's reactions carry the beat — record that as a minor deviation if omitted.
+- **scene-005 "bunny ear behind bush":** atmosphere only; drop it if it could be read as a second character in frame.
+- **Kokoro HI `hm_psi`/`hf_beta` per-character voices** are not exercised on this episode (only `hf_alpha`), so no need to validate those voices for video-005.

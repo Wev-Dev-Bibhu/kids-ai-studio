@@ -1,0 +1,21 @@
+{
+  "version": "1.0",
+  "profile": "pixar_junior_realism_m5_16gb",
+  "note": "Mandatory realism framework rules applied automatically by integrations/blender/ for every new video. Tuned for local Apple M5 (16 GB unified memory).",
+  "rules": {
+    "procedural_noise": {"enabled": true, "default_scale": 55.0, "detail": 7.0, "roughness": 0.62},
+    "normal_maps": {"enabled": true, "bump_strength": 0.14, "bump_distance": 0.02, "external_map_supported": true},
+    "roughness_map": {"enabled": true, "min_roughness": 0.42, "max_roughness": 0.78},
+    "ambient_occlusion": {"enabled": true, "distance": 0.45, "mix_factor": 0.38, "samples": 8},
+    "hdri_sky": {"enabled": true, "mode": "nishita", "sun_elevation_deg": 24.0, "sun_rotation_deg": 42.0, "air_density": 1.15, "dust_density": 1.35, "hdri_path": null},
+    "soft_shadows": {"enabled": true, "sun_angle_deg": 6.5, "area_fill_size": 4.8, "area_rim_size": 3.4, "shadow_jitter": true},
+    "planar_reflection": {"enabled": true, "water_roughness": 0.025, "probe_resolution": 1024, "probe_distance": 0.5},
+    "subsurface_scattering": {"enabled": true, "character_weight": 0.28, "scale": 0.035},
+    "particles": {"enabled": true, "firefly_count": 28, "pollen_count": 32, "grass_tuft_count": 70},
+    "motion_blur": {"enabled": true, "shutter": 0.35},
+    "color_grade": {"enabled": true, "view_transform": "AgX", "look": "AgX - Medium High Contrast", "exposure": 0.05, "lift": [1.0, 0.99, 0.97], "gamma": [1.02, 1.01, 0.99], "gain": [1.05, 1.02, 0.96]},
+    "detailed_geometry": {"enabled": true, "subsurf_levels": 2, "segments": 40, "rings": 24},
+    "pbr_textures": {"enabled": true, "use_sheen": true, "use_coat_for_eyes_water": true, "external_maps_dir": "assets/textures/"},
+    "emissive_bloom": {"enabled": true, "glare_type": "FOG_GLOW", "threshold": 1.15, "size": 7, "mix": 0.22}
+  }
+}

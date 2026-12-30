@@ -140,5 +140,29 @@
       "decision": "approved"
     },
     "status": "uploaded"
+  },
+  "bibhuti-20261229T144500Z": {
+    "run_id": "bibhuti-20261229T144500Z",
+    "retry_count": 0,
+    "history": [
+      {
+        "status": "approved",
+        "ts": "2026-12-29T17:52:20Z"
+      },
+      {
+        "status": "uploaded",
+        "ts": "2026-12-29T17:54:19Z"
+      },
+      {
+        "status": "scheduled/published",
+        "ts": "2026-12-29T17:54:20Z"
+      }
+    ],
+    "approval": {
+      "approver": "bibhuti",
+      "timestamp": "2026-12-29T17:52:20Z",
+      "decision": "approved"
+    },
+    "status": "scheduled/published"
   }
 }

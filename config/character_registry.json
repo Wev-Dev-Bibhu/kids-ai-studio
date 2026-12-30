@@ -1,0 +1,129 @@
+{
+  "version": "1.0",
+  "note": "Story-driven character registry. Every video may introduce new characters by specifying a species_preset + colors/proportions/voice_profile. Blender builds each character procedurally on the shared universal rig + facial shape-key contract.",
+  "supported_species_presets": [
+    "dragon",
+    "puppy",
+    "elephant",
+    "duck",
+    "tiger",
+    "bunny",
+    "bear"
+  ],
+  "shared_rig_contract": {
+    "bones": ["root", "pelvis", "spine", "head", "arm_l", "arm_r", "leg_l", "leg_r", "tail", "ear_l", "ear_r", "wing_l", "wing_r"],
+    "expression_shape_keys": ["happy", "surprised", "curious", "sad", "excited"],
+    "viseme_shape_keys": ["viseme_rest", "viseme_mbp", "viseme_a", "viseme_o", "viseme_e"],
+    "actions": ["WALK_LOOP", "RUN_LOOP", "JUMP", "WAVE", "TALK_IDLE", "LAUGH", "THINK", "SURPRISE", "DANCE_LOOP", "SIT_IDLE"]
+  },
+  "characters": {
+    "zuzu": {
+      "character_id": "ZUZU_001",
+      "name": {"en": "Zuzu", "hi": "ज़ुज़ू"},
+      "species_preset": "dragon",
+      "primary_color": "#A98BEB",
+      "secondary_color": "#F9C5D5",
+      "accent_color": "#FFF0C2",
+      "eye_color": "#3A2416",
+      "scale": 1.0,
+      "voice_profile": {"en": "af_heart", "hi": "hf_alpha", "speed": 0.96},
+      "style_reference": "assets/characters/zuzu/style-ref-001.jpg"
+    },
+    "bobo": {
+      "character_id": "BOBO_001",
+      "name": {"en": "Bobo", "hi": "बोबो"},
+      "species_preset": "puppy",
+      "primary_color": "#7BB8F5",
+      "secondary_color": "#EAF4FF",
+      "accent_color": "#FF9E5E",
+      "eye_color": "#2E1C10",
+      "scale": 0.95,
+      "voice_profile": {"en": "am_puck", "hi": "hm_omega", "speed": 0.97},
+      "style_reference": null
+    },
+    "ellie": {
+      "character_id": "ELLIE_001",
+      "name": {"en": "Ellie", "hi": "एली"},
+      "species_preset": "elephant",
+      "primary_color": "#A4B2C6",
+      "secondary_color": "#F4CBD8",
+      "accent_color": "#FFD166",
+      "eye_color": "#2C1E14",
+      "scale": 1.15,
+      "voice_profile": {"en": "af_bella", "hi": "hf_beta", "speed": 0.95},
+      "style_reference": null
+    },
+    "ducky": {
+      "character_id": "DUCKY_001",
+      "name": {"en": "Ducky", "hi": "डकी"},
+      "species_preset": "duck",
+      "primary_color": "#FFD447",
+      "secondary_color": "#FFF2B2",
+      "accent_color": "#FF8A3D",
+      "eye_color": "#2A1E17",
+      "scale": 0.9,
+      "voice_profile": {"en": "af_sky", "hi": "hm_psi", "speed": 0.96},
+      "style_reference": null
+    },
+    "milo": {
+      "character_id": "MILO_001",
+      "name": {"en": "Milo", "hi": "मिलो"},
+      "species_preset": "bunny",
+      "primary_color": "#F4C9A8",
+      "secondary_color": "#FFF5EC",
+      "accent_color": "#7AC7C4",
+      "eye_color": "#2E1C10",
+      "scale": 0.92,
+      "voice_profile": {"en": "am_puck", "hi": "hm_omega", "speed": 0.96},
+      "style_reference": null
+    },
+    "luna": {
+      "character_id": "LUNA_001",
+      "name": {"en": "Luna", "hi": "लूना"},
+      "species_preset": "bear",
+      "primary_color": "#C89B7B",
+      "secondary_color": "#F6E4D2",
+      "accent_color": "#B39DDB",
+      "eye_color": "#2B1B12",
+      "scale": 1.05,
+      "voice_profile": {"en": "af_heart", "hi": "hf_alpha", "speed": 0.95},
+      "style_reference": null
+    },
+    "pip": {
+      "character_id": "PIP_001",
+      "name": {"en": "Pip", "hi": "पिप"},
+      "species_preset": "tiger",
+      "primary_color": "#FF9E44",
+      "secondary_color": "#FFE8C8",
+      "accent_color": "#5C4033",
+      "eye_color": "#2A1A10",
+      "scale": 0.96,
+      "voice_profile": {"en": "af_sky", "hi": "hf_beta", "speed": 0.97},
+      "style_reference": null
+    },
+    "tunnu": {
+      "character_id": "TUNNU_001",
+      "name": {"en": "Tunnu", "hi": "टुन्नू"},
+      "species_preset": "tiger",
+      "primary_color": "#FF9B4A",
+      "secondary_color": "#FFE9B8",
+      "accent_color": "#7A4A2B",
+      "eye_color": "#2E1C10",
+      "scale": 0.85,
+      "voice_profile": {"hi": "hm_psi", "lang": "hi", "speed": 0.96},
+      "style_reference": null
+    },
+    "diya": {
+      "character_id": "DIYA_001",
+      "name": {"en": "Diya", "hi": "दिया"},
+      "species_preset": "bunny",
+      "primary_color": "#F7EBD7",
+      "secondary_color": "#FFB6D9",
+      "accent_color": "#70D6A5",
+      "eye_color": "#3A2416",
+      "scale": 0.82,
+      "voice_profile": {"hi": "hf_beta", "lang": "hi", "speed": 0.96},
+      "style_reference": null
+    }
+  }
+}

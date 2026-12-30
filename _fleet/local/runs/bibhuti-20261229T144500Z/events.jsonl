@@ -1,0 +1,9 @@
+{"ts":"2026-12-29T14:45:00Z","run_id":"bibhuti-20261229T144500Z","event":"run_start","agent":"","detail":""}
+{"ts":"2026-12-29T14:45:00Z","run_id":"bibhuti-20261229T144500Z","event":"phase_start","agent":"","detail":"rerun2-phase1-content-dialogue"}
+{"ts":"2026-12-29T14:45:21Z","run_id":"bibhuti-20261229T144500Z","event":"invoke_agent","agent":"content-author","detail":""}
+{"ts":"2026-12-29T14:49:01Z","run_id":"bibhuti-20261229T144500Z","event":"phase_start","agent":"","detail":"rerun2-phase2-dialogue-render"}
+{"ts":"2026-12-29T14:49:01Z","run_id":"bibhuti-20261229T144500Z","event":"invoke_agent","agent":"media-producer","detail":""}
+{"ts":"2026-12-29T16:15:06Z","run_id":"bibhuti-20261229T144500Z","event":"phase_start","agent":"","detail":"rerun2-phase3-qa-dialogue"}
+{"ts":"2026-12-29T16:15:06Z","run_id":"bibhuti-20261229T144500Z","event":"invoke_agent","agent":"qa-reviewer","detail":""}
+{"ts":"2026-12-29T16:20:47Z","run_id":"bibhuti-20261229T144500Z","event":"phase_start","agent":"","detail":"rerun2-phase4-approval-gate"}
+{"ts":"2026-12-29T16:20:48Z","run_id":"bibhuti-20261229T144500Z","event":"run_end","agent":"","detail":"done — stop-at-approval: video-005 Hindi v3-dialogue approval package READY (37 PASS/6 WARN/0 FAIL), gate closed awaiting explicit human approval; nothing uploaded"}

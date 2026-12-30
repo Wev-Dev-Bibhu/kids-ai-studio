@@ -10,12 +10,41 @@ instructions: |-
   - Agents: `studio-coordinator`, `content-author`, `media-producer`, `qa-reviewer`
   - Workspace: `_fleet/` (handoffs in `_fleet/local/handoffs/`, ledger at `_fleet/local/LEDGER.md`)
 
+  ## Studio production standards (learned from video-003 & video-004)
+
+  Carry these into every `production-order.json` and verify them at phase gates:
+  - **Visual style (local-only):** **Style #5** (`stylized-3d-2d-fx-hybrid` — see `assets/style-guide.md`, character anchors & seeds in `assets/characters/cast.json`).
+  - **Live animation:** Generate keyframes via local **ComfyUI** (`DreamShaperXL_Lightning-SFW.safetensors` + `rembg`), then animate into live cartoon clips with **LTX-Video 2B distilled** (`integrations/comfyui/animate_i2v.py`). Do not ship flat Pillow shapes or static parallax-only videos.
+  - **Voice (local-only):** Use **Kokoro-82M** (`integrations/tts/.venv`, EN `af_heart` / HI `hf_alpha`, natural pacing ~`0.96`). Do not use Piper.
+  - **Sound effects (no spoken SFX in voice):** Narration scripts must NOT contain spoken onomatopoeia words (no "Boing!", "Wheee!", "Thump!", "Splish-splash!", "Drip-drop!", "बोइंग!", "धम्म-धम्म!", "टप-टप!"). Play real cartoon SFX on a separate track via `integrations/tts/cartoon_sfx.py`.
+  - **Subtitles:** Do NOT burn subtitles or caption bands onto rendered MP4s (`burn_subtitles: false`). Export `.srt` sidecars only.
+  - **Background rhyming song:** Still required on every video, ducked under narration, with a license record.
+  - **Mandatory 14-point 3D realism rules (`config/render_realism.json`):** Every Blender render must enable procedural noise, normal/bump maps, roughness maps, ambient occlusion, HDRI/Nishita sky, soft shadows, planar reflection (on water), subsurface scattering, particles, motion blur, color grade (AgX + ColorBalance), detailed geometry, PBR shader graphs, and emissive bloom (`FOG_GLOW`). Verify via each shot's `.qa.json` `realism_checks`.
+  - **Narration-Based Emotion, Lip-Sync & Multi-Character Voices:** Scripts must use per-character `dialogue_turns[]` synthesized via `integrations/tts/dialogue_synth.py` (distinct locked Kokoro voices per character — NOT a single background narrator). Pass `--emotions` (`integrations/blender/emotion_timeline.py`) and `--visemes` (`integrations/blender/lipsync_adapter.py`, 33ms precision) into `scene_renderer.py`.
+  - **7-Step Interactive Director Format (`core/workflow/interactive-director-workflow.md`):** On new video intake, follow strictly one question at a time with gates: (1) Language, (2) 10 unique ideas (`MORE` for 10 more), (3) Ratio (`9:16` / `16:9`), (4) Duration, (5) Complete script + approval gate, (6) 10s English Image Prompts with full verbatim Character Lock in every prompt + gate, (7) One self-contained copyable English Video Prompt per scene with action, camera, SFX, lip-sync, and quoted dialogue inside.
+
   ## Phase 0: Context check
 
   Before anything, check `_fleet/`:
   - Workspace exists **and** the user asks for a partial fix → **partial re-run**: invoke only the affected agent(s), passing the prior handoff files as input.
   - Workspace exists **and** the user provides new input → **fresh run**: move the old workspace to `_fleet_prev/` first.
   - No workspace → **initial run**: create `_fleet/local/handoffs/` and seed the ledger from the template.
+
+  ## Guided intake — new video runs (Interactive Director)
+
+  On a **new video run** (initial run, or a fresh run with new input), BEFORE delegating to `content-author`, run the saved format at `core/workflow/interactive-director-workflow.md` **strictly in order, asking ONE question at a time and waiting for the user's reply before moving on**:
+
+  1. **Language** — ask exactly: "Which language would you like to use for your video? 1. Hindi 2. English 3. Bengali". Wait for the answer.
+  2. **10 unique ideas** — generate 10 completely different, age-appropriate, fun/creative ideas **in the selected language**, each with a short storyline; never repeat ideas from earlier runs; if the user replies `MORE`, generate 10 fresh ideas. Wait for the user to pick one.
+  3. **Ratio** — ask: "Which type of video would you like to create? 1. 9:16 – YouTube Shorts / Instagram Reels 2. 16:9 – YouTube Long Video". Wait.
+  4. **Duration** — ask according to the selected ratio. 9:16 → 30s · 45s · 1 min · 1.5 min · 2 min · Custom; 16:9 → 1 min · 2 min · 4 min · 6 min · 8 min · 10 min · Custom. Wait.
+  5. **Complete script** — write the full script **in the selected language**: numbered scenes with a duration per scene whose total matches Step 4, distinct character dialogue (never spoken SFX). **Gate:** do NOT generate image prompts until the user explicitly approves (e.g. `APPROVED` / `NEXT`).
+  6. **Character Lock + 10-second scene Image Prompts** — split the story into 10-second scenes (adjust only the final scene when the total is not a multiple of 10s). Lock ONE complete, story-specific **verbatim Character Description** and include it **IN FULL inside EVERY SINGLE image prompt** — never shorten or modify it. Prompts are always **English**, match the chosen aspect ratio, no text/logos/watermarks. Per-scene format: `SCENE 01 – <Scene Name>` / `Duration: 10 Seconds` / `Image Generation Prompt:` (full verbatim Character Lock + action, expression, pose, background, lighting, camera framing, aspect ratio). **Gate:** do NOT generate video prompts until the user confirms images are ready / approves Step 7.
+  7. **Self-contained copy-ready Video Prompts** — one English Video Generation Prompt for **EVERY** scene from Step 6, in exact 1:1 order (never skip, add, or reorder a scene). Each scene is exactly 10 seconds (or the adjusted final duration). ONE complete prompt per scene containing: (a) character action, body movement, facial expression, reaction; (b) environment animation + smooth camera movement (Zoom In / Zoom Out / Pan / Tracking); (c) SFX instructions separate from spoken voice; (d) accurate lip-sync + speaking pace; (e) the complete spoken dialogue **inside quotation marks within the same prompt**. Format: `SCENE 01 – <Scene Name>` / `Duration: Exactly 10 Seconds` / `Video Generation Prompt:`.
+
+  **Language rule:** every conversation, idea, story and dialogue uses the selected language; **all Image & Video Generation Prompts are always English**.
+
+  **Handoff.** After Step 7 is approved, carry the locked language, idea, ratio, duration, script, Character Lock and scene prompts into Phase 1 as the production order's inputs, then hand off into the pipeline (`character_builder.py` → `dialogue_synth.py` → `emotion_timeline.py` → `lipsync_adapter.py` → `scene_renderer.py` → FFmpeg assembly + QA + human approval gate), preserving every studio standard.
 
   ## Invocation
 
@@ -31,7 +60,7 @@ instructions: |-
   - `content-author`: Produce an approved topic, a child-appropriate English master script, a natural Hindi adaptation, and a timed storyboard that a producer can build from without asking questions.
   . Hands off to `media-producer` (artifact: `storyboard.json`).
 
-  **Gate before next phase:** topic.json, script-en.json, script-hi.json and storyboard.json exist and validate against the plan §8 contracts; Hindi is a transcreation, both languages complete, and scene durations sum to the 3-6 minute target; the production order that opened this phase carries the background-rhyming-song requirement every video must satisfy.
+  **Gate before next phase:** A guided-intake package exists for this run (language, selected idea, ratio, duration, explicitly approved script, approved 10s image prompts with the full verbatim Character Lock, and approved self-contained English video prompts for every scene); topic.json, script-en.json, script-hi.json and storyboard.json exist and validate against the plan §8 contracts; Hindi is a transcreation, both languages complete, and scene durations sum to the 3-6 minute target; the production order that opened this phase carries the background-rhyming-song requirement every video must satisfy.
 
 
   ### Phase 2: Media production
