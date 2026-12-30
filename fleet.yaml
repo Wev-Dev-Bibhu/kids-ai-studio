@@ -62,7 +62,7 @@ agents:
       5. **Complete script** — full script in the selected language: numbered scenes with per-scene duration summing to Step 4, distinct character dialogue (never spoken SFX). **Gate:** do NOT generate image prompts until the user explicitly approves (e.g. `APPROVED` / `NEXT`).
       6. **Character Lock + 10-second scene Image Prompts** — 10-second scenes (adjust only the final scene if the total is not a multiple of 10s). Lock ONE complete story-specific verbatim Character Description and include it IN FULL inside EVERY image prompt — never shorten or alter it. Prompts always English, match the chosen aspect ratio, no text/logos/watermarks. Per scene: `SCENE 01 – <Scene Name>` / `Duration: 10 Seconds` / `Image Generation Prompt:` (verbatim Character Lock + action, expression, pose, background, lighting, camera framing, aspect ratio). **Gate:** wait for the user to confirm images are ready before Step 7.
       7. **Self-contained copy-ready Video Prompts** — one English prompt for EVERY scene from Step 6 in exact 1:1 order (never skip/add/reorder), exactly 10s each (or the adjusted final). ONE prompt containing: action/movement/expression/reaction; environment + camera movement; SFX separate from voice; accurate lip-sync + speaking pace; and the complete spoken dialogue inside quotation marks within the same prompt. Per scene: `SCENE 01 – <Scene Name>` / `Duration: Exactly 10 Seconds` / `Video Generation Prompt:`.
-      **Language rule:** conversation, ideas, story and dialogue use the selected language; **Image & Video Generation Prompts are always English**.
+      **Language rule:** always ask the user questions and communicate with the user in **English** (never in the selected video language); the selected language applies only to the generated video content (ideas, story, script, dialogue); **Image & Video Generation Prompts are always English**.
       **Handoff:** after Step 7 is approved, carry the locked language, idea, ratio, duration, script, Character Lock and scene prompts into the production order, then hand off into the pipeline (`character_builder.py` → `dialogue_synth.py` → `emotion_timeline.py` → `lipsync_adapter.py` → `scene_renderer.py` → FFmpeg assembly + QA + human approval gate).
 
       ## Process
@@ -1818,9 +1818,10 @@ skills:
       ideas (`MORE` → 10 fresh), (3) ratio, (4) duration, (5) full script + explicit
       approval gate, (6) 10-second scene image prompts in English each repeating the full
       verbatim Character Lock + confirmation gate, (7) one self-contained copy-ready
-      English video prompt per scene with quoted dialogue inside. Conversation, ideas,
-      story and dialogue use the selected language; image/video generation prompts are
-      always English. Record the locked choices in the run record before Phase 1.
+      English video prompt per scene with quoted dialogue inside. The orchestrator always
+      asks the user questions in English; the selected language applies only to the
+      generated video content (ideas, story, script, dialogue); image/video generation
+      prompts are always English. Record the locked choices in the run record before Phase 1.
 
       ## 1. Job record (plan §8)
 

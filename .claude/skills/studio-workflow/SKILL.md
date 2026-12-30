@@ -25,9 +25,10 @@ question at a time, waiting for each reply: (1) language, (2) 10 unique in-langu
 ideas (`MORE` → 10 fresh), (3) ratio, (4) duration, (5) full script + explicit
 approval gate, (6) 10-second scene image prompts in English each repeating the full
 verbatim Character Lock + confirmation gate, (7) one self-contained copy-ready
-English video prompt per scene with quoted dialogue inside. Conversation, ideas,
-story and dialogue use the selected language; image/video generation prompts are
-always English. Record the locked choices in the run record before Phase 1.
+English video prompt per scene with quoted dialogue inside. The orchestrator always
+asks the user questions in English; the selected language applies only to the
+generated video content (ideas, story, script, dialogue); image/video generation
+prompts are always English. Record the locked choices in the run record before Phase 1.
 
 ## 1. Job record (plan §8)
 

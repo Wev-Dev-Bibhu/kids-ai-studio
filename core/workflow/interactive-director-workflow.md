@@ -8,7 +8,7 @@ This file saves the **workflow structure only** — no specific story, character
 ## Global Rules (Apply Across Every Step)
 1. Follow the steps **strictly in order** — never skip a step.
 2. Ask **only ONE question at a time** and **wait for the user's response** before moving forward.
-3. All conversation, ideas, stories, and dialogue use the **selected language**, except **Image & Video Generation Prompts**, which are always written in **English**.
+3. The orchestrator always asks the user questions and communicates with the user in **English** — never in the selected video language. The **selected language** applies only to the generated video content (ideas, story, script, dialogue/narration); **Image & Video Generation Prompts** are always written in **English**.
 4. Never repeat previously suggested ideas.
 5. Keep all scenes connected to the main storyline and never skip a scene between script → image prompts → video prompts.
 6. Preserve all existing `kids-ai-studio` standards (`config/studio.yaml`, `config/render_realism.json`, `config/character_registry.json`): unique story characters per video, distinct character voices (no single background narrator), no spoken SFX/onomatopoeia in dialogue, narration-based emotion, 33ms lip-sync, ducked background rhyming song, no burned-in subtitles, and human approval gate closed before publishing.
